@@ -125,22 +125,62 @@ type storedKey struct {
 	url     string
 }
 
+// collKey names the listed collections of one home in collCache.
+type collKey struct {
+	account string
+	kind    Kind
+	home    string
+	user    string
+}
+
 var (
 	homeMu    sync.Mutex
 	homeCache = map[string]homes{}
 	// storedCache maps stored addresses to the homes they lead to.
 	storedCache = map[storedKey]string{}
+	// collCache holds the collections the server listed in a home
+	// (calendars or address books): only those are accepted in ids.
+	collCache = map[collKey]map[string]bool{}
+	// homeGen counts the ForgetHomes of each account. A lookup started
+	// before a ForgetHomes stores nothing: its answer may be outdated.
+	homeGen = map[string]uint64{}
 )
 
-// ForgetHomes drops the cached homes of an account (after its settings
-// changed).
+// ForgetHomes drops the cached homes and collections of an account
+// (after its settings changed).
 func ForgetHomes(accountID string) {
 	homeMu.Lock()
+	homeGen[accountID]++
 	delete(homeCache, accountID)
 	for k := range storedCache {
 		if k.account == accountID {
 			delete(storedCache, k)
 		}
+	}
+	for k := range collCache {
+		if k.account == accountID {
+			delete(collCache, k)
+		}
+	}
+	homeMu.Unlock()
+}
+
+// generation is the account's current generation (see homeGen).
+func generation(accountID string) uint64 {
+	homeMu.Lock()
+	defer homeMu.Unlock()
+	return homeGen[accountID]
+}
+
+// remember runs store under the lock when accountID is set and no
+// ForgetHomes ran since gen was read.
+func remember(accountID string, gen uint64, store func()) {
+	if accountID == "" {
+		return
+	}
+	homeMu.Lock()
+	if homeGen[accountID] == gen {
+		store()
 	}
 	homeMu.Unlock()
 }
@@ -150,7 +190,7 @@ func ForgetHomes(accountID string) {
 // server names the person's home there (dav.Home); the calendar and
 // contact tools must then work in that home, not at the address itself.
 // Found once per account, kind and address, and cached in memory.
-func storedHome(ctx context.Context, a Account, da dav.Account, stored string, kind Kind) (string, error) {
+func storedHome(ctx context.Context, a Account, da dav.Account, stored string, kind Kind, gen uint64) (string, error) {
 	key := storedKey{a.ID, kind, stored}
 	homeMu.Lock()
 	h, ok := storedCache[key]
@@ -166,11 +206,7 @@ func storedHome(ctx context.Context, a Account, da dav.Account, stored string, k
 	if err != nil {
 		return "", err
 	}
-	if a.ID != "" {
-		homeMu.Lock()
-		storedCache[key] = h
-		homeMu.Unlock()
-	}
+	remember(a.ID, gen, func() { storedCache[key] = h })
 	return h, nil
 }
 
@@ -181,6 +217,8 @@ type Session struct {
 	// Home is the home URL; HomePath its path (with a trailing slash).
 	Home     *url.URL
 	HomePath string
+	kind     Kind
+	gen      uint64
 }
 
 // Open opens the credentials and finds the home of the kind.
@@ -188,6 +226,7 @@ func Open(ctx context.Context, a Account, kind Kind) (*Session, error) {
 	if a.DAV == nil {
 		return nil, unavailable(remote.Fail(remote.CodeAuth, "the account has no calendar and contacts access"))
 	}
+	gen := generation(a.ID)
 	da, err := a.DAV(ctx)
 	if err != nil {
 		return nil, Classify(err, false)
@@ -197,7 +236,7 @@ func Open(ctx context.Context, a Account, kind Kind) (*Session, error) {
 		home = a.ContactsHome
 	}
 	if home != "" {
-		if home, err = storedHome(ctx, a, da, home, kind); err != nil {
+		if home, err = storedHome(ctx, a, da, home, kind, gen); err != nil {
 			return nil, Classify(err, false, Secrets(da)...)
 		}
 	} else {
@@ -210,11 +249,7 @@ func Open(ctx context.Context, a Account, kind Kind) (*Session, error) {
 				return nil, Classify(err, false, Secrets(da)...)
 			}
 			h = homes{calendar: cal, contacts: card}
-			if a.ID != "" {
-				homeMu.Lock()
-				homeCache[a.ID] = h
-				homeMu.Unlock()
-			}
+			remember(a.ID, gen, func() { homeCache[a.ID] = h })
 		}
 		home = h.calendar
 		if kind == Contacts {
@@ -232,7 +267,7 @@ func Open(ctx context.Context, a Account, kind Kind) (*Session, error) {
 	if !strings.HasSuffix(hp, "/") {
 		hp += "/"
 	}
-	return &Session{Account: a, DAV: da, Home: u, HomePath: hp}, nil
+	return &Session{Account: a, DAV: da, Home: u, HomePath: hp, kind: kind, gen: gen}, nil
 }
 
 // Endpoint is the home URL, the endpoint of the DAV clients.
@@ -243,7 +278,54 @@ func (s *Session) Classify(err error, write bool) error {
 	return Classify(err, write, Secrets(s.DAV)...)
 }
 
-// Owns tells whether a collection path from an id lies below the home.
+// Owns tells whether a collection path lies below the home. It is only
+// a first filter of a listing: a home may be "/" or a base shared by
+// calendars and address books, so ids are checked with Listed.
 func (s *Session) Owns(collection string) bool {
 	return strings.HasPrefix(collection, s.HomePath) && len(collection) > len(s.HomePath)
+}
+
+func (s *Session) collKey() collKey {
+	return collKey{account: s.Account.ID, kind: s.kind, home: s.Home.String(), user: s.DAV.Username}
+}
+
+// Remember caches the collections a listing of the home returned (the
+// calendars that hold events, or the address books), as Listed uses them.
+func (s *Session) Remember(paths []string) {
+	set := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		set[p] = true
+	}
+	key := s.collKey()
+	remember(s.Account.ID, s.gen, func() { collCache[key] = set })
+}
+
+// Listed tells whether collection is one of the collections the server
+// lists in the home (a calendar for a calendar session, an address book
+// for a contacts session). The listing is cached; on a miss it is asked
+// for once more (a collection may be new). list returns the paths of
+// the listed collections.
+func (s *Session) Listed(ctx context.Context, collection string, list func(context.Context) ([]string, error)) (bool, error) {
+	if !s.Owns(collection) {
+		return false, nil
+	}
+	key := s.collKey()
+	homeMu.Lock()
+	set, ok := collCache[key]
+	found := set[collection]
+	homeMu.Unlock()
+	if ok && found {
+		return true, nil
+	}
+	paths, err := list(ctx)
+	if err != nil {
+		return false, err
+	}
+	s.Remember(paths)
+	for _, p := range paths {
+		if p == collection {
+			return true, nil
+		}
+	}
+	return false, nil
 }

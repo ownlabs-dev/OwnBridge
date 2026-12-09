@@ -110,18 +110,45 @@ func open(ctx context.Context, a Account) (*davcore.Session, *carddav.Client, er
 	return s, c, nil
 }
 
+// findBooks lists the address books in the home. They are remembered as
+// the collections ids may name.
 func findBooks(ctx context.Context, s *davcore.Session, c *carddav.Client) ([]carddav.AddressBook, error) {
 	books, err := c.FindAddressBooks(ctx, s.HomePath)
 	if err != nil && books == nil {
 		return nil, s.Classify(err, false)
 	}
-	out := books[:0]
+	out := []carddav.AddressBook{}
+	paths := []string{}
 	for _, b := range books {
 		if davcore.ValidCollection(b.Path) && s.Owns(b.Path) {
 			out = append(out, b)
+			paths = append(paths, b.Path)
 		}
 	}
+	s.Remember(paths)
 	return out, nil
+}
+
+// isBook tells whether path is an address book of the session's account,
+// as the server lists it. A home may be "/" or a base shared with
+// calendars: an id naming a calendar, the home or any other collection
+// is refused.
+func isBook(ctx context.Context, s *davcore.Session, c *carddav.Client, path string) error {
+	ok, err := s.Listed(ctx, path, func(ctx context.Context) ([]string, error) {
+		books, err := findBooks(ctx, s, c)
+		paths := make([]string, 0, len(books))
+		for _, b := range books {
+			paths = append(paths, b.Path)
+		}
+		return paths, err
+	})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // AddressBooks lists the account's address books.
@@ -146,24 +173,32 @@ func AddressBooks(ctx context.Context, a Account) ([]AddressBook, error) {
 	return out, nil
 }
 
-func collection(s *davcore.Session, id string) (string, error) {
+func collection(ctx context.Context, s *davcore.Session, c *carddav.Client, id string) (string, error) {
 	acct, path, err := davcore.ParseCollection(id)
 	if err != nil {
 		return "", err
 	}
-	if !davcore.SameAccount(acct, s.Account.Address) || !s.Owns(path) {
+	if !davcore.SameAccount(acct, s.Account.Address) {
 		return "", ErrNotFound
+	}
+	if err := isBook(ctx, s, c, path); err != nil {
+		return "", err
 	}
 	return path, nil
 }
 
-func object(s *davcore.Session, id string) (davcore.ID, error) {
+// object reads a contact id of the session's account. The name is one
+// path segment (Parse checks it) in an address book of the account.
+func object(ctx context.Context, s *davcore.Session, c *carddav.Client, id string) (davcore.ID, error) {
 	oid, err := davcore.Parse(id, false)
 	if err != nil {
 		return davcore.ID{}, err
 	}
-	if !davcore.SameAccount(oid.Account, s.Account.Address) || !s.Owns(oid.Collection) {
+	if !davcore.SameAccount(oid.Account, s.Account.Address) {
 		return davcore.ID{}, ErrNotFound
+	}
+	if err := isBook(ctx, s, c, oid.Collection); err != nil {
+		return davcore.ID{}, err
 	}
 	return oid, nil
 }
@@ -187,7 +222,7 @@ func Search(ctx context.Context, a Account, q Query) (contacts []Contact, stoppe
 	}
 	var paths []string
 	if q.AddressBookID != "" {
-		p, err := collection(s, q.AddressBookID)
+		p, err := collection(ctx, s, c, q.AddressBookID)
 		if err != nil {
 			return nil, false, err
 		}
@@ -331,7 +366,7 @@ func Get(ctx context.Context, a Account, id string) (Contact, error) {
 	if err != nil {
 		return Contact{}, err
 	}
-	oid, err := object(s, id)
+	oid, err := object(ctx, s, c, id)
 	if err != nil {
 		return Contact{}, err
 	}
@@ -350,9 +385,15 @@ func Get(ctx context.Context, a Account, id string) (Contact, error) {
 func fetch(ctx context.Context, s *davcore.Session, c *carddav.Client, oid davcore.ID) (vcard.Card, string, error) {
 	ao, err := c.GetAddressObject(ctx, oid.Path())
 	if err != nil {
+		// Something else than a vCard (an event, a collection's page).
+		if strings.HasPrefix(err.Error(), "carddav: expected Content-Type") {
+			return nil, "", ErrNotFound
+		}
 		return nil, "", s.Classify(err, false)
 	}
-	if ao.Card == nil {
+	// Only a vCard is a contact (the client checks the media type and
+	// the BEGIN:VCARD); never an event or anything else at that address.
+	if len(ao.Card) == 0 {
 		return nil, "", ErrNotFound
 	}
 	if ao.ContentLength > MaxObjectBytes || cardSize(ao.Card) > MaxObjectBytes {
@@ -362,23 +403,38 @@ func fetch(ctx context.Context, s *davcore.Session, c *carddav.Client, oid davco
 }
 
 // Delete removes a contact. With an etag it is removed only while it is
-// unchanged.
+// unchanged. The card is read first and must be a contact; the delete is
+// conditional on the etag read (never a blind delete of whatever is at
+// the address).
 func Delete(ctx context.Context, a Account, id, etag string) error {
 	s, c, err := open(ctx, a)
 	if err != nil {
 		return err
 	}
-	oid, err := object(s, id)
+	oid, err := object(ctx, s, c, id)
 	if err != nil {
 		return err
 	}
-	opts := &webdav.RemoveAllOptions{}
 	if etag != "" {
 		if err := checkEtag(etag); err != nil {
 			return err
 		}
-		opts.IfMatch = webdav.ConditionalMatch(strconv.Quote(etag))
 	}
+	_, current, err := fetch(ctx, s, c, oid)
+	if err != nil {
+		return err
+	}
+	if etag != "" && current != "" && current != etag {
+		return ErrConflict
+	}
+	match := etag
+	if match == "" {
+		match = current
+	}
+	if match == "" {
+		return davcore.Invalid("the server names no version of this contact, so it cannot be deleted safely")
+	}
+	opts := &webdav.RemoveAllOptions{IfMatch: webdav.ConditionalMatch(strconv.Quote(match))}
 	if err := c.RemoveAll(ctx, oid.Path(), opts); err != nil {
 		return s.Classify(err, true)
 	}

@@ -91,9 +91,11 @@ type Message struct {
 	Snippet string
 	// Text is the plain text, or the HTML turned into text (FromHTML), at
 	// most Options.TextLimit bytes (TextCut when there was more).
-	Text        string
-	TextCut     bool
-	FromHTML    bool
+	Text     string
+	TextCut  bool
+	FromHTML bool
+	// HasHTML: the message has an HTML text part (not an attachment).
+	HasHTML     bool
 	Attachments []Attachment
 	// HasAttachments: there is an attachment that is not inline.
 	HasAttachments bool
@@ -132,7 +134,7 @@ func Parse(r io.Reader, o Options) (Message, error) {
 	}
 	m.InReplyTo = orEmpty(messageIDs(h, "In-Reply-To"))
 	m.References = orEmpty(messageIDs(h, "References"))
-	m.Text, m.TextCut, m.FromHTML = p.text, p.textCut, p.fromHTML
+	m.Text, m.TextCut, m.FromHTML, m.HasHTML = p.text, p.textCut, p.fromHTML, p.hasHTML
 	m.Snippet = Snippet(p.text)
 	if p.atts != nil {
 		m.Attachments = p.atts
@@ -169,6 +171,7 @@ type parsed struct {
 	text      string // the plain text, or the HTML turned into text
 	textCut   bool
 	fromHTML  bool
+	hasHTML   bool
 	atts      []Attachment
 	capture   []byte // the attachment asked for
 	captureOK bool
@@ -194,6 +197,7 @@ func parse(r io.Reader, o Options, want int) (*parsed, error) {
 	}
 	w := &walker{p: p, o: o, want: want}
 	w.walk(e, 0)
+	p.hasHTML = w.htmlSet
 	switch {
 	case w.plainSet:
 		p.text, p.textCut = strings.ReplaceAll(w.plain, "\r\n", "\n"), w.plainCut

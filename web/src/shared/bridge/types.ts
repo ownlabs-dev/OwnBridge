@@ -147,6 +147,14 @@ export type Access = {
 
 export type NewAccess = { name: string; read_only: boolean; no_send: boolean; expires_in_days?: number }
 
+// A sender or recipient of a waiting message: its name and address (older servers send the address only).
+export type PendingAddress = string | { name?: string; email: string }
+
+// A file a waiting message carries.
+export type PendingAttachment = { name: string; size: number }
+
+// A waiting message. Servers before the full view send from, to, cc and a preview only; every field after subject
+// may be missing.
 export type Pending = {
   id: string
   space_id: string
@@ -155,11 +163,20 @@ export type Pending = {
   account_id: string
   // The account's address.
   account: string
-  from: string
-  to: string[]
-  cc: string[]
+  from: PendingAddress
+  to?: PendingAddress[] | null
+  cc?: PendingAddress[] | null
+  // Recipients only in the envelope, not in the message others see.
+  bcc?: PendingAddress[] | null
   subject: string
-  preview: string
+  // The start of the text (older servers).
+  preview?: string
+  // The plain text, up to about 20 KB; text_cut when there is more.
+  text?: string
+  text_cut?: boolean
+  // Whether the message also has a formatted (HTML) version.
+  has_html?: boolean
+  attachments?: PendingAttachment[] | null
   created_at: Time
   expires_at: Time
 }

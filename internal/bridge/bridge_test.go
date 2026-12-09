@@ -82,7 +82,7 @@ func TestSenderSendsQueued(t *testing.T) {
 	}
 	msg := "From: ann@example.org\r\nTo: bob@example.net\r\nSubject: Hi\r\nMessage-ID: <q1@example.org>\r\n\r\nHello\r\n"
 	q, err := e.Control.QueuePending(ctx, access, acc.ID, control.PendingMessage{From: "ann@example.org", Rcpt: []string{"bob@example.net"},
-		Message: []byte(msg), Summary: control.PendingSummary{Subject: "Hi"}})
+		Message: []byte(msg)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,9 @@ func TestAccountChangeDropsConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in.IMAP.Port, in.Pins.IMAP = b.Port, b.Cert.Fingerprint
+	// Another port is another server: the password is entered again.
+	pw := mcpdtest.Password
+	in.IMAP.Port, in.Pins.IMAP, in.Passwords.IMAP = b.Port, b.Cert.Fingerprint, &pw
 	if _, err := e.Control.UpdateAccount(ctx, ann, acc.ID, in); err != nil {
 		t.Fatal(err)
 	}

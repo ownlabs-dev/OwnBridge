@@ -147,18 +147,23 @@ type accessRow struct {
 }
 
 // pendingSendRow is a message waiting for a person to send or discard it.
-// Sealed (envelope and message) and Summary (from, to, subject, first
-// lines) are sealed with the pending purpose (internal/secrets).
+// Sealed (envelope and message) and Summary (what the queue shows: sender,
+// recipients, subject, text, attachments) are sealed with the pending
+// purpose (internal/secrets). AccessID is the access that queued it; the
+// row goes when that access is deleted. Marks is how many send marks were
+// counted for it at CreatedAt (recipients not on the allowlist), given
+// back when it is discarded.
 type pendingSendRow struct {
 	ID        string
 	UserID    string `db:",ref=users,cascade,index"`
 	SpaceID   string `db:",ref=spaces,cascade"`
 	AccountID string `db:",ref=accounts,cascade"`
-	AccessID  string
+	AccessID  string `db:",index"`
 	CreatedAt time.Time
 	ExpiresAt time.Time `db:",index"`
 	Sealed    []byte
 	Summary   []byte
+	Marks     int
 }
 
 // sendMarkRow is one recipient not on an allowlist, counted against the

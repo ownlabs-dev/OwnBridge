@@ -5,6 +5,8 @@ package mcpd
 // mailbox; tool calls run at most Concurrent at once per account.
 
 import (
+	"net"
+	"net/http"
 	"sync"
 	"time"
 )
@@ -18,6 +20,11 @@ const (
 	Window       = 5 * time.Minute
 	// Concurrent tool calls per account.
 	Concurrent = 4
+	// MaxInFlight requests are served at once on the MCP endpoints, at
+	// most MaxInFlightPerIP of them from one client address; both are
+	// counted before authentication.
+	MaxInFlight      = 64
+	MaxInFlightPerIP = 8
 	// maxEntries bounds the table; a new key beyond it is refused until
 	// old windows expire (fail closed).
 	maxEntries = 100_000
@@ -114,4 +121,50 @@ func (l *limiter) sweepLocked(now time.Time) {
 			delete(l.counts, k)
 		}
 	}
+}
+
+// inFlight counts the requests being served, overall and per client
+// address.
+type inFlight struct {
+	max, maxPerIP int
+
+	mu    sync.Mutex
+	total int
+	perIP map[string]int
+}
+
+func newInFlight(max, maxPerIP int) *inFlight {
+	return &inFlight{max: max, maxPerIP: maxPerIP, perIP: map[string]int{}}
+}
+
+// acquire takes a place for a request from ip; ok false when there is
+// none. done gives it back.
+func (f *inFlight) acquire(ip string) (done func(), ok bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.total >= f.max || f.perIP[ip] >= f.maxPerIP {
+		return nil, false
+	}
+	f.total++
+	f.perIP[ip]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.total--
+			if f.perIP[ip]--; f.perIP[ip] <= 0 {
+				delete(f.perIP, ip)
+			}
+		})
+	}, true
+}
+
+// peerIP is the address of a request's direct peer.
+func peerIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }

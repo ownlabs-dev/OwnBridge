@@ -23,3 +23,38 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+.pending-bcc-note {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.pending-attachments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pending-attachment-name {
+  overflow-wrap: anywhere;
+}
+
+/* The full text, as plain text: never rendered as markup. */
+.pending-text {
+  max-height: 20rem;
+  margin: 0.25rem 0;
+  padding: 0.5rem 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pending-text:focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 2px;
+}

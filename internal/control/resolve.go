@@ -160,14 +160,7 @@ func (s *Service) resolve(ctx context.Context, ac store.Access, slug string, own
 			continue
 		}
 		inSpace = append(inSpace, r)
-		g := AccountGrant{AccountID: acc.ID, Address: acc.Address, DisplayName: acc.DisplayName, Identities: []Identity{},
-			Read: true, Drafts: r.Drafts, Organise: r.Organise, Send: r.Send, SendPolicy: r.SendPolicy, Confirm: r.Confirm,
-			Allowed: slices.Clone(r.Allowed), Calendar: r.Calendar, Contacts: r.Contacts}
-		for _, id := range acc.Identities {
-			g.Identities = append(g.Identities, Identity{Address: id.Address, DisplayName: id.DisplayName})
-		}
-		g.narrow(ac.ReadOnly, ac.NoSend)
-		out.Accounts = append(out.Accounts, g)
+		out.Accounts = append(out.Accounts, grantOf(acc, r, ac))
 	}
 	def := defaultOf(sp.DefaultAccountID, inSpace)
 	for i := range out.Accounts {
@@ -175,6 +168,18 @@ func (s *Service) resolve(ctx context.Context, ac store.Access, slug string, own
 	}
 	s.touch(ctx, ac)
 	return out, nil
+}
+
+// grantOf is what access ac may do in acc, whose rights in the space are r.
+func grantOf(acc store.Account, r store.SpaceAccount, ac store.Access) AccountGrant {
+	g := AccountGrant{AccountID: acc.ID, Address: acc.Address, DisplayName: acc.DisplayName, Identities: []Identity{},
+		Read: true, Drafts: r.Drafts, Organise: r.Organise, Send: r.Send, SendPolicy: r.SendPolicy, Confirm: r.Confirm,
+		Allowed: slices.Clone(r.Allowed), Calendar: r.Calendar, Contacts: r.Contacts}
+	for _, id := range acc.Identities {
+		g.Identities = append(g.Identities, Identity{Address: id.Address, DisplayName: id.DisplayName})
+	}
+	g.narrow(ac.ReadOnly, ac.NoSend)
+	return g
 }
 
 // narrow applies an access's narrowing: read only leaves reading

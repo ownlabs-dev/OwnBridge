@@ -14,6 +14,13 @@
   border: 0;
 }
 
+/* Text that is read but not shown and stays inline with the text before it: punctuation between parts that are
+   boxes of their own (a .visually-hidden box would be read with spaces around it). */
+.spoken-only {
+  font-size: 0;
+  line-height: 0;
+}
+
 .page-header {
   display: flex;
   flex-direction: column;

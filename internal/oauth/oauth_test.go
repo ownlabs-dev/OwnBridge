@@ -10,12 +10,19 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/ownlabs-dev/sesam/v2"
+	"github.com/ownlabs-dev/sesam/v2/plugins/oauthserver"
 
 	"github.com/ownlabs-dev/ownbridge/internal/api"
 	"github.com/ownlabs-dev/ownbridge/internal/control"
@@ -34,26 +41,38 @@ type env struct {
 	oa     *oauth.Server
 	ann    control.Actor
 	secret string // ann's session
+	// skew moves the OAuth server's clock (nanoseconds).
+	skew *atomic.Int64
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
+
+// newEnvWith sets the server up with opt applied to its options. The test
+// client is a trusted proxy: requests set their client's address with
+// X-Forwarded-For.
+func newEnvWith(t *testing.T, opt func(*oauth.Options)) *env {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	base := "http://" + srv.Listener.Addr().String()
 	var st *store.Store
-	oa, err := oauth.New(oauth.Options{PublicURL: base, Spaces: func(ctx context.Context, slug string) (string, bool, error) {
+	skew := &atomic.Int64{}
+	o := oauth.Options{PublicURL: base, Spaces: func(ctx context.Context, slug string) (string, bool, error) {
 		sp, err := st.SpaceBySlug(ctx, slug)
 		if errors.Is(err, store.ErrNotFound) {
 			return "", false, nil
 		}
 		return sp.Kind, err == nil, err
-	}})
+	}, Now: func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }}
+	if opt != nil {
+		opt(&o)
+	}
+	oa, err := oauth.New(o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{Env: mcpdtest.New(t, base, oa.Plugin()), t: t, url: base, oa: oa}
+	e := &env{Env: mcpdtest.New(t, base, oa.Plugin()), t: t, url: base, oa: oa, skew: skew}
 	st = e.Store
-	apiSrv := &api.Server{Control: e.Control}
+	apiSrv := &api.Server{Control: e.Control, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}}
 	oa.Attach(e.Control, apiSrv.SessionSecret, apiSrv.ClientIP)
 	apiSrv.OAuthConsent = oa.ConsentHandler(api.ActorOf)
 	mux := http.NewServeMux()
@@ -435,5 +454,147 @@ func TestRegistrationLimit(t *testing.T) {
 	resp, _ := e.do("POST", oauth.RegisterPath, "", strings.NewReader(body), map[string]string{"Content-Type": "application/json"})
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("21st registration: %d", resp.StatusCode)
+	}
+}
+
+// registerFrom registers a program from the client address ip.
+func (e *env) registerFrom(ip string) int {
+	e.t.Helper()
+	body := `{"client_name":"x","redirect_uris":["` + redirectURI + `"],"token_endpoint_auth_method":"none"}`
+	resp, _ := e.do("POST", oauth.RegisterPath, "", strings.NewReader(body),
+		map[string]string{"Content-Type": "application/json", "X-Forwarded-For": ip})
+	return resp.StatusCode
+}
+
+// Registrations count per IPv6 /64, not per address: one host has
+// billions of addresses.
+func TestRegistrationLimitPerNetwork(t *testing.T) {
+	e := newEnv(t)
+	for i := 1; i <= 20; i++ {
+		if code := e.registerFrom("2001:db8:1:2::" + strconv.FormatInt(int64(i), 16)); code != http.StatusCreated {
+			t.Fatalf("registration %d: %d", i, code)
+		}
+	}
+	if code := e.registerFrom("2001:db8:1:2:ffff::1"); code != http.StatusTooManyRequests {
+		t.Fatalf("21st registration from the same /64: %d", code)
+	}
+	if code := e.registerFrom("2001:db8:1:3::1"); code != http.StatusCreated {
+		t.Fatalf("another /64: %d", code)
+	}
+}
+
+// An authorization request with a huge query is refused instead of being
+// kept for someone to sign in.
+func TestAuthorizeQueryLimit(t *testing.T) {
+	e := newEnv(t)
+	acc := e.Account(e.ann, "ann@example.org", mcpdtest.Servers{})
+	client := e.register()
+	path := e.authorizeURL(client, e.url+"/mcp/a/"+acc.SpaceSlug, newPKCE())
+	if resp, _ := e.do("GET", path+"&x="+strings.Repeat("a", 9<<10), "", nil, nil); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("long query: %d", resp.StatusCode)
+	}
+	if resp, _ := e.do("GET", path+"&x="+strings.Repeat("a", 4<<10), "", nil, nil); resp.StatusCode != http.StatusFound {
+		t.Fatalf("query of 4 KB: %d", resp.StatusCode)
+	}
+}
+
+// Requests of people not signed in yet are kept per client network: one
+// network pushes out its own oldest, not everybody else's.
+func TestPendingSignInsPerNetwork(t *testing.T) {
+	e := newEnv(t)
+	acc := e.Account(e.ann, "ann@example.org", mcpdtest.Servers{})
+	client := e.register()
+	path := e.authorizeURL(client, e.url+"/mcp/a/"+acc.SpaceSlug, newPKCE())
+	start := func(ip string) string {
+		t.Helper()
+		resp, b := e.do("GET", path, "", nil, map[string]string{"X-Forwarded-For": ip})
+		id, ok := strings.CutPrefix(resp.Header.Get("Location"), "/#/connect/")
+		if resp.StatusCode != http.StatusFound || !ok {
+			t.Fatalf("from %s: %d %s", ip, resp.StatusCode, b)
+		}
+		return id
+	}
+	mine := start("198.51.100.7")
+	var first, last string
+	for i := range 30 {
+		id := start("2001:db8:9:9::" + strconv.Itoa(i+1))
+		if i == 0 {
+			first = id
+		}
+		last = id
+	}
+	if code, _ := e.consent(first, e.secret); code != http.StatusNotFound {
+		t.Fatalf("the network's oldest request: %d", code)
+	}
+	for _, id := range []string{last, mine} {
+		if code, v := e.consent(id, e.secret); code != http.StatusOK {
+			t.Fatalf("%s: %d %v", id, code, v)
+		}
+	}
+}
+
+// metadataServer serves client metadata documents at /c/<n> over TLS.
+func metadataServer(t *testing.T) *httptest.Server {
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"client_id": srv.URL + r.URL.Path, "client_name": "Doc",
+			"redirect_uris": []string{redirectURI}, "token_endpoint_auth_method": "none"})
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// Programs identified by the address of their metadata document become
+// rows when OwnBridge first sees them: their number per client network is
+// limited at every endpoint that takes a client id, and unused ones are
+// removed like self-registered programs.
+func TestMetadataClients(t *testing.T) {
+	docs := metadataServer(t)
+	e := newEnvWith(t, func(o *oauth.Options) { o.HTTPClient = docs.Client() })
+	ip := map[string]string{"X-Forwarded-For": "203.0.113.50"}
+	tokenStatus := func(client string) int {
+		t.Helper()
+		v := url.Values{"grant_type": {"authorization_code"}, "code": {"nope"}, "code_verifier": {newPKCE().verifier},
+			"client_id": {client}, "redirect_uri": {redirectURI}}
+		resp, _ := e.do("POST", oauth.TokenPath, "", strings.NewReader(v.Encode()),
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded", "X-Forwarded-For": ip["X-Forwarded-For"]})
+		return resp.StatusCode
+	}
+	for i := 1; i <= 20; i++ {
+		if code := tokenStatus(docs.URL + "/c/" + strconv.Itoa(i)); code != http.StatusBadRequest {
+			t.Fatalf("program %d: %d", i, code)
+		}
+	}
+	if code := tokenStatus(docs.URL + "/c/21"); code != http.StatusTooManyRequests {
+		t.Fatalf("21st program at the token endpoint: %d", code)
+	}
+	// Known programs go on.
+	if code := tokenStatus(docs.URL + "/c/1"); code != http.StatusBadRequest {
+		t.Fatalf("known program: %d", code)
+	}
+	v := url.Values{"token": {"x"}, "client_id": {docs.URL + "/c/22"}}
+	resp, _ := e.do("POST", oauth.RevokePath, "", strings.NewReader(v.Encode()),
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded", "X-Forwarded-For": ip["X-Forwarded-For"]})
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("new program at the revocation endpoint: %d", resp.StatusCode)
+	}
+	acc := e.Account(e.ann, "ann@example.org", mcpdtest.Servers{})
+	resp, _ = e.do("GET", e.authorizeURL(docs.URL+"/c/23", e.url+"/mcp/a/"+acc.SpaceSlug, newPKCE()), e.secret, nil, ip)
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("new program at the authorization endpoint: %d", resp.StatusCode)
+	}
+
+	// After a day, the unused ones are gone.
+	plugin := e.oa.Plugin().(*oauthserver.Plugin)
+	if _, err := plugin.Client(context.Background(), docs.URL+"/c/1"); err != nil {
+		t.Fatal(err)
+	}
+	e.skew.Store(int64(25 * time.Hour))
+	if err := e.oa.PruneClients(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plugin.Client(context.Background(), docs.URL+"/c/1"); !errors.Is(err, sesam.ErrNotFound) {
+		t.Fatalf("unused program still there: %v", err)
 	}
 }

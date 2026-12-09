@@ -30,6 +30,10 @@ const (
 	// idle connections to their upstream, so the proxy, not OwnBridge,
 	// closes them.
 	idleTimeout = 3 * time.Minute
+	// maxHeaderBytes bounds the request line and headers (Go's default is
+	// 1 MB): an OAuth authorization request is at most 8 KB
+	// (internal/oauth), and nothing else needs long headers either.
+	maxHeaderBytes = 64 << 10
 )
 
 func newHTTPServer(addr string, h http.Handler) *http.Server {
@@ -40,6 +44,7 @@ func newHTTPServer(addr string, h http.Handler) *http.Server {
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
 	}
 }
 

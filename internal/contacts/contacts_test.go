@@ -212,6 +212,24 @@ type testServer struct {
 	*httptest.Server
 	cert remotetest.Cert
 	b    *memBackend
+
+	mu sync.Mutex
+	// hook answers a request itself when it returns true.
+	hook func(w http.ResponseWriter, r *http.Request) bool
+	// deletes are the DELETE requests: path and If-Match.
+	deletes []string
+}
+
+func (ts *testServer) setHook(h func(w http.ResponseWriter, r *http.Request) bool) {
+	ts.mu.Lock()
+	ts.hook = h
+	ts.mu.Unlock()
+}
+
+func (ts *testServer) deleted() []string {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	return append([]string(nil), ts.deletes...)
 }
 
 func startServer(t *testing.T) *testServer {
@@ -224,6 +242,15 @@ func startServer(t *testing.T) *testServer {
 		if !ok || u != testUser || p != testPass {
 			w.Header().Set("WWW-Authenticate", `Basic realm="test"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		ts.mu.Lock()
+		hook := ts.hook
+		if r.Method == http.MethodDelete {
+			ts.deletes = append(ts.deletes, r.URL.Path+" "+r.Header.Get("If-Match"))
+		}
+		ts.mu.Unlock()
+		if hook != nil && hook(w, r) {
 			return
 		}
 		if r.Method == http.MethodDelete {

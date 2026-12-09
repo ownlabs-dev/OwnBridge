@@ -15,6 +15,18 @@ export function partText(part: TestPart): string {
   }
 }
 
+// What a test found, in the words of the part: mail folders, calendars or address books.
+export function foundText(part: TestPart, count: number): string {
+  switch (part) {
+    case 'caldav':
+      return t({ defaultMessage: 'Signed in and found {count, plural, one {# calendar} other {# calendars}}.' }, { count })
+    case 'carddav':
+      return t({ defaultMessage: 'Signed in and found {count, plural, one {# address book} other {# address books}}.' }, { count })
+    default:
+      return t({ defaultMessage: 'Signed in and found {count, plural, one {# folder} other {# folders}}.' }, { count })
+  }
+}
+
 export type AccountState = { tone: 'positive' | 'warning' | 'neutral'; label: string }
 
 // The state of an account from its last connection test.

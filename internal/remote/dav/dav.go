@@ -147,11 +147,45 @@ func (a Account) classify(err error, cs *certs) *remote.Error {
 	return remote.Classify(err, hs, remote.CodeProtocol, secrets...)
 }
 
-// abs makes path absolute against base.
+// abs makes path absolute against base. The result is always on base's
+// host: path is a path (as go-webdav returns hrefs), never an address of
+// its own, so "//other.host/x" stays a path on base's host.
 func abs(base *url.URL, path string) string {
+	if strings.HasPrefix(path, "/") {
+		return (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: path}).String()
+	}
 	ref, err := url.Parse(path)
-	if err != nil {
+	if err != nil || ref.Scheme != "" || ref.Host != "" {
 		return ""
 	}
 	return base.ResolveReference(ref).String()
+}
+
+// sameOrigin tells whether a and b have the same scheme, host and port
+// (443 when none is given): only there are credentials sent.
+func sameOrigin(a, b *url.URL) bool {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		return "443"
+	}
+	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
+}
+
+// otherHost is the refusal of a home set or redirect on another host
+// than the address the person entered: credentials never go there.
+func otherHost(service string) *remote.Error {
+	what := "calendar"
+	if service == "carddav" {
+		what = "contacts"
+	}
+	return remote.Fail(remote.CodeProtocol, what+" server points to another host")
+}
+
+// isOtherHost tells whether err is an otherHost refusal.
+func isOtherHost(err error) bool {
+	var re *remote.Error
+	return errors.As(err, &re) && re.Code == remote.CodeProtocol &&
+		(re.Detail == otherHost("caldav").Detail || re.Detail == otherHost("carddav").Detail)
 }

@@ -486,7 +486,7 @@ func Create(ctx context.Context, a Account, bookID string, in ContactInput) (id,
 	if err != nil {
 		return "", "", err
 	}
-	path, err := collection(s, bookID)
+	path, err := collection(ctx, s, c, bookID)
 	if err != nil {
 		return "", "", err
 	}
@@ -535,7 +535,7 @@ func Update(ctx context.Context, a Account, id, etag string, p ContactPatch) (ne
 	if err != nil {
 		return "", err
 	}
-	oid, err := object(s, id)
+	oid, err := object(ctx, s, c, id)
 	if err != nil {
 		return "", err
 	}

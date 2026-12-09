@@ -11,6 +11,9 @@
   "+B4+ge": {
     "defaultMessage": "This choice of recipients isn’t known."
   },
+  "+EmLfj": {
+    "defaultMessage": "Text of “{subject}”"
+  },
   "+eWvBB": {
     "defaultMessage": "Encrypted after connecting"
   },
@@ -103,6 +106,10 @@
   },
   "3kJE8G": {
     "defaultMessage": "Something went wrong. Try again."
+  },
+  "3mbzuY": {
+    "defaultMessage": "(no name)",
+    "description": "An attachment without a file name"
   },
   "3r8j8m": {
     "defaultMessage": "Further addresses this account may send from, like aliases your provider set up. Programs can choose them as sender."
@@ -260,6 +267,9 @@
   "BkIrZe": {
     "defaultMessage": "The server didn’t answer like a mail, calendar or contacts server. Check the server name and the port."
   },
+  "BrUXJR": {
+    "defaultMessage": "To use the password of the incoming mail server for {field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}, enter it again."
+  },
   "C2CIgC": {
     "defaultMessage": "Sending"
   },
@@ -337,6 +347,9 @@
   "F6VBJ+": {
     "defaultMessage": "for {subject}",
     "description": "Follows the More button for screen readers"
+  },
+  "FIIMTs": {
+    "defaultMessage": "Signed in and found {count, plural, one {# address book} other {# address books}}."
   },
   "FazwRl": {
     "defaultMessage": "Try again"
@@ -532,6 +545,10 @@
   "Mk0Nql": {
     "defaultMessage": "Doesn’t work"
   },
+  "MkSUE7": {
+    "defaultMessage": "Blind copy to",
+    "description": "Bcc recipients of a message"
+  },
   "MmxWV9": {
     "defaultMessage": "OwnBridge will accept exactly this certificate for this server, and no other. Test again afterwards."
   },
@@ -582,6 +599,9 @@
   },
   "OipeEY": {
     "defaultMessage": "nobody"
+  },
+  "P4+HTL": {
+    "defaultMessage": "The text is longer; only its beginning is shown here. The whole message is sent."
   },
   "P8Usql": {
     "defaultMessage": "The server didn’t answer in time."
@@ -685,6 +705,9 @@
   "SzBTkM": {
     "defaultMessage": "header with the access key"
   },
+  "T0KPFW": {
+    "defaultMessage": "The other recipients don’t see these addresses."
+  },
   "T4VxQN": {
     "defaultMessage": "Loading…"
   },
@@ -749,6 +772,9 @@
   },
   "VhAk6V": {
     "defaultMessage": "Unknown date"
+  },
+  "Vlx13n": {
+    "defaultMessage": "Attachments"
   },
   "W0Fae6": {
     "defaultMessage": "OwnBridge signs in to each server once to check the settings and the password. Nothing is changed."
@@ -925,6 +951,9 @@
     "defaultMessage": "Delete",
     "description": "Deletes an access key"
   },
+  "bwo3oB": {
+    "defaultMessage": "Checking the connection…"
+  },
   "bwyCGh": {
     "defaultMessage": "This request can’t be answered"
   },
@@ -1072,6 +1101,9 @@
   },
   "h/TjLw": {
     "defaultMessage": "Incoming mail server"
+  },
+  "h0NWyw": {
+    "defaultMessage": "(no text)"
   },
   "hTa51M": {
     "defaultMessage": "The address stops working for every connected program. The accounts stay."
@@ -1245,6 +1277,9 @@
   "mStaIi": {
     "defaultMessage": "Address for AI programs"
   },
+  "moB7q3": {
+    "defaultMessage": "{address} isn’t an address of {mailbox}. Nothing was sent."
+  },
   "mt/u1h": {
     "defaultMessage": "OwnBridge is set up already. Sign in to continue."
   },
@@ -1256,6 +1291,9 @@
   },
   "n6TPPf": {
     "defaultMessage": "The mail server didn’t take the message. It is still waiting; try again later."
+  },
+  "nEJBCr": {
+    "defaultMessage": "{mailbox} may only send to its allowed recipients, and these aren’t among them: {recipients}. Nothing was sent."
   },
   "nFXP1b": {
     "defaultMessage": "Problem"
@@ -1393,6 +1431,9 @@
   "t8/QGS": {
     "defaultMessage": "No programs are connected yet"
   },
+  "tJ9tH5": {
+    "defaultMessage": "The program that wrote this message may no longer send from {mailbox} in this space. The message was removed and nothing was sent."
+  },
   "tJhlC7": {
     "defaultMessage": "OwnBridge doesn’t know this request. Reload the page."
   },
@@ -1443,6 +1484,9 @@
   },
   "vE5oZg": {
     "defaultMessage": "Sender addresses"
+  },
+  "vIfAdS": {
+    "defaultMessage": "Signed in and found {count, plural, one {# calendar} other {# calendars}}."
   },
   "vJoHU7": {
     "defaultMessage": "Couldn’t load the waiting messages"
@@ -1540,6 +1584,9 @@
   "yIVuw6": {
     "defaultMessage": "OwnBridge",
     "description": "The product name"
+  },
+  "yZ34uK": {
+    "defaultMessage": "This message also has a formatted version, which is sent along. Only its plain text is shown here."
   },
   "yaK5+i": {
     "defaultMessage": "Not tested yet"

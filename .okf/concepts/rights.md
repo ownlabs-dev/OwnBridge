@@ -3,7 +3,7 @@ type: Core Concept
 title: Rights
 description: read, drafts, organise, send with a policy and confirm, calendar and contacts levels; a program's rights are space rights intersected with the access's narrowing, checked per call and account.
 tags: [rights, permissions, sending, security]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T19:50:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -39,9 +39,21 @@ Stored in `space_accounts` (`spaceAccountRow`):[^architecture]
 * Recipients not on the allowlist count against 100 per account in a
   rolling 24 hours (`send_marks`), as in OwnMail. They are reserved before
   sending and given back when the message did not go out.
-* A queued message counts when it is queued and keeps its count when it
-  is discarded or expires. Sending it from the queue goes out as queued:
-  neither the policy nor the cap is checked or counted again.
+* A queued message counts when it is queued (`Marks` on the pending row,
+  made at its `CreatedAt`). Discarding it, or its removal with its access
+  or when its account leaves the space, gives the marks back; when it
+  expires they leave the rolling window with it (`PendingTTL` equals
+  `SendWindow`), so expiry needs no giving back.
+* What the person sees in the queue is read from the prepared message
+  (sender, every envelope recipient as To/Cc/Bcc, text up to 20 KB,
+  HTML or not, attachments), never from what the program said it wrote.
+* Sending from the queue re-resolves the rights as they are then
+  (`SendPending`): the access that queued it, the space and the account's
+  place in it must still exist (else the row is removed), and `Send`, the
+  sender address and every recipient are checked again; recipients newly
+  outside the allowlist are counted. A refused message keeps waiting.
+  Deleting an access or taking an account out of a space removes the
+  pending rows there (`store.DeleteAccess`, `store.UpdateSpace`).
 
 # Effective rights
 

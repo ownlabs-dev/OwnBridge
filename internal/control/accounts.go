@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/url"
 	"strings"
 	"time"
 
@@ -303,19 +302,40 @@ func errPasswordForNewServer(what string) error {
 	return coded(Invalid, "password_for_new_server", "{field} changed: enter the password again", "field", what)
 }
 
-func davHost(acc store.DAV) string {
-	host := ""
-	for _, v := range []string{acc.CalendarURL, acc.ContactsURL} {
-		if u, err := url.Parse(v); err == nil && u.Host != "" {
-			host += strings.ToLower(u.Host) + " "
-		}
-	}
-	return host
+// errIMAPPasswordAgain: SMTP or DAV would start using the IMAP password
+// for a server it was not used with yet.
+func errIMAPPasswordAgain(what string) error {
+	return coded(Invalid, "imap_password_again", "to use the IMAP password for {field}, enter it again", "field", what)
+}
+
+// sameServer tells whether a password used with a may be used with b: the
+// same host, port, TLS mode and user. The pin is not part of it: trusting
+// a new certificate of the same server keeps the password (the connection
+// test's "trust certificate").
+func sameServer(a, b store.Endpoint) bool {
+	return a.Host == b.Host && a.Port == b.Port && a.TLS == b.TLS && a.User == b.User
+}
+
+// davSet tells whether d has a calendar or contacts address.
+func davSet(d store.DAV) bool { return d.CalendarURL != "" || d.ContactsURL != "" }
+
+// sameDAV is sameServer for calendars and contacts: the same addresses and
+// user (and set at all: an account without them used no password there).
+func sameDAV(a, b store.DAV) bool {
+	return davSet(a) && a.CalendarURL == b.CalendarURL && a.ContactsURL == b.ContactsURL && a.User == b.User
 }
 
 // sealPasswords sets the secrets of acc (whose ID is set): from pw where
-// given, else kept from old (nil on create). It refuses to keep a stored
-// password for a server that changed.
+// given, else kept from old (nil on create).
+//
+// The rule is where each password ends up: a stored password (IMAP's, or
+// SMTP's or DAV's own) is only used for a server it was already used with
+// (sameServer, sameDAV), unless it is typed in the same request. So
+// changing a server needs its password again, and SMTP or DAV switching to
+// "the same as IMAP" needs the IMAP password typed again unless that kind
+// already used IMAP's password with an unchanged server. Otherwise a
+// stolen session could point SMTP at its own server in one request and
+// switch it to IMAP's password in the next.
 func (s *Service) sealPasswords(ub *secrets.UserBox, acc *store.Account, old *store.Account, pw PasswordsInput) error {
 	for _, p := range []*string{pw.IMAP, pw.SMTP, pw.DAV} {
 		if p != nil {
@@ -331,52 +351,64 @@ func (s *Service) sealPasswords(ub *secrets.UserBox, acc *store.Account, old *st
 		}
 		return out, nil
 	}
+	typed := func(p *string) bool { return p != nil && *p != "" }
 	var err error
 	// IMAP.
 	switch {
-	case pw.IMAP != nil && *pw.IMAP != "":
+	case typed(pw.IMAP):
 		if acc.SecretIMAP, err = seal(secrets.KindIMAP, *pw.IMAP); err != nil {
 			return err
 		}
 	case old == nil || old.SecretIMAP == "" || pw.IMAP != nil:
 		return errPasswordNeeded
-	case old.IMAP.Host != acc.IMAP.Host || old.IMAP.User != acc.IMAP.User:
+	case !sameServer(old.IMAP, acc.IMAP):
 		return errPasswordForNewServer("imap")
 	default:
 		acc.SecretIMAP = old.SecretIMAP
 	}
-	newIMAP := pw.IMAP != nil && *pw.IMAP != ""
+	if old == nil {
+		// Created: SMTP and DAV have their own typed password or the IMAP
+		// password typed with them.
+		if typed(pw.SMTP) {
+			if acc.SecretSMTP, err = seal(secrets.KindSMTP, *pw.SMTP); err != nil {
+				return err
+			}
+		}
+		if typed(pw.DAV) {
+			if acc.SecretDAV, err = seal(secrets.KindDAV, *pw.DAV); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	// SMTP and DAV: their own password, or "" for the same as IMAP.
-	other := func(p *string, kind string, oldSecret string, moved bool, what string) (string, error) {
-		switch {
-		case p != nil && *p != "":
+	// unchanged: the server is the one the old password of this kind (its
+	// own, or IMAP's when oldOwn is "") was used with; inUse: the kind
+	// connects anywhere at all (DAV may be off).
+	other := func(p *string, kind, oldOwn string, unchanged, inUse bool, what string) (string, error) {
+		if typed(p) {
 			return seal(kind, *p)
-		case old == nil:
+		}
+		if p == nil && oldOwn != "" {
+			// Keep its own stored password.
+			if inUse && !unchanged {
+				return "", errPasswordForNewServer(what)
+			}
+			return oldOwn, nil
+		}
+		// IMAP's password: typed now, or already used with this server.
+		if !inUse || typed(pw.IMAP) || oldOwn == "" && unchanged {
 			return "", nil
 		}
-		// Keep the own stored password (p nil) or switch to IMAP's (p "").
-		out := oldSecret
-		if p != nil {
-			out = ""
-		}
-		if moved && (out != "" || !newIMAP) {
-			// A stored password (its own, or IMAP's) would go to the new
-			// server.
+		if p == nil {
 			return "", errPasswordForNewServer(what)
 		}
-		return out, nil
+		return "", errIMAPPasswordAgain(what)
 	}
-	var oldSMTP, oldDAV string
-	smtpMoved, davMoved := false, false
-	if old != nil {
-		oldSMTP, oldDAV = old.SecretSMTP, old.SecretDAV
-		smtpMoved = old.SMTP.Host != acc.SMTP.Host || old.SMTP.User != acc.SMTP.User
-		davMoved = davHost(old.DAV) != davHost(acc.DAV) && davHost(acc.DAV) != ""
-	}
-	if acc.SecretSMTP, err = other(pw.SMTP, secrets.KindSMTP, oldSMTP, smtpMoved, "smtp"); err != nil {
+	if acc.SecretSMTP, err = other(pw.SMTP, secrets.KindSMTP, old.SecretSMTP, sameServer(old.SMTP, acc.SMTP), true, "smtp"); err != nil {
 		return err
 	}
-	if acc.SecretDAV, err = other(pw.DAV, secrets.KindDAV, oldDAV, davMoved, "dav"); err != nil {
+	if acc.SecretDAV, err = other(pw.DAV, secrets.KindDAV, old.SecretDAV, sameDAV(old.DAV, acc.DAV), davSet(acc.DAV), "dav"); err != nil {
 		return err
 	}
 	return nil
@@ -494,8 +526,9 @@ func (s *Service) CreateAccount(ctx context.Context, a Actor, in AccountInput) (
 	}
 	rights := defaultRights(acc)
 	created, sp, err := s.store.CreateAccount(ctx, store.NewAccount{
-		Account: acc, SpaceName: acc.Name, SpaceSlug: slugFromName(acc.Address), SpaceRights: rights,
-		AddTo: in.Spaces, AddRights: rights,
+		Account: acc, SpaceName: acc.Name, SpaceSlug: randomSlugPart(12), // never the address: see allSlug
+		SpaceRights: rights,
+		AddTo:       in.Spaces, AddRights: rights,
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return Account{}, errSpaceNotFound

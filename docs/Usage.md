@@ -75,13 +75,16 @@ only says whether one is set. To change one, enter the new password and
 check the connection again.
 
 **A changed server needs the password again.** When you change the server
-name or the user name of the incoming or outgoing mail server, or the
-server of the calendar and contacts addresses, OwnBridge asks for that
-password again instead of sending the stored one to the new server. This
-way nobody who gets hold of your signed-in browser can point an account at
-a server of their own and collect the password. Changing only a port, the
-encryption or other settings keeps the stored password. After any change,
-programs use the new settings with their next call.
+name, port, encryption or user name of the incoming or outgoing mail
+server, or the calendar or contacts address or their user name, OwnBridge
+asks for that password again instead of sending the stored one to the
+changed server. The same goes for letting the outgoing server or calendars
+and contacts use the incoming password when they had their own: enter the
+incoming password again. This way nobody who gets hold of your signed-in
+browser can point an account at a server of their own and collect a
+password. Trusting a new certificate of the same server, and changing
+other settings, keeps the stored passwords. After any change, programs use
+the new settings with their next call.
 
 ### More settings
 
@@ -153,8 +156,8 @@ Either way, at most **100 recipients that are not on the allowlist** can be
 reached per account in a rolling 24 hours, by all programs together; the
 program is told when the limit is reached and nothing is sent. With *To
 anyone* and an empty allowlist that is every recipient. A message that
-waits for your confirmation counts when the program writes it, not when
-you send it (see [Waiting messages](#waiting-messages)).
+waits for your confirmation counts when the program writes it (see
+[Waiting messages](#waiting-messages)).
 
 ### Confirm before sending
 
@@ -288,16 +291,31 @@ for.
 ## Waiting messages
 
 Messages from spaces with **confirm** wait in the web interface under
-waiting messages: sender, recipients, subject and the first lines, the
-space and the account, and until when it waits. **Send** sends it exactly
-as the program wrote it, **Discard** deletes it. After 24 hours a waiting
-message is deleted without being sent. If the mail server does not take
-it, it keeps waiting and you can try again.
+waiting messages. You see what would be sent, read from the message
+itself: the sender, every recipient marked as To, Cc or Bcc (blind copies
+too), the subject, the whole text (very long texts are cut after about 20
+KB, and the page says so), whether there is also an HTML version, and
+every attachment with its size, a forwarded message among them. You also
+see the space and the account, and until when it waits. **Send** sends it
+exactly as shown, **Discard** deletes it. After 24 hours a waiting message
+is deleted without being sent. If the mail server does not take it, it
+keeps waiting and you can try again.
 
-Who may receive it was checked when the program wrote it, and that is when
-it counted against the limit of 100 recipients not on the allowlist. It
-keeps counting for 24 hours from then, also when you discard it or it
-expires; sending it later does not count it a second time.
+**Send** checks the space as it is now, not as it was when the program
+wrote the message: the program's access must still exist, the account must
+still be in the space and allowed to send, the sender must still be one of
+the account's addresses, and every recipient must still be allowed. If
+something no longer allows it, nothing is sent and you are told why; the
+message keeps waiting (you can change the rights and send it, or discard
+it). Deleting the access that wrote a message, or taking the account out
+of the space, deletes the messages waiting there.
+
+A waiting message counts against the limit of 100 recipients not on the
+allowlist when the program writes it. **Discard** gives the count back,
+and so does deleting the message with its access or space account. When a
+message expires after 24 hours its count ends with it. Sending it does not
+count it a second time, except recipients that are no longer on the
+allowlist since it was written.
 
 Waiting messages are stored sealed, like passwords, and only their owner
 sees them.

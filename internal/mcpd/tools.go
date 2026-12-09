@@ -442,7 +442,9 @@ func (t *tools) register(s *sdk.Server) {
 		Mailbox string      `json:"mailbox"`
 		Folders []folderOut `json:"folders"`
 	}
-	add(t, s, &sdk.Tool{
+	// Folder names come from the mail server (and whoever shares folders
+	// there): fenced as data.
+	addData(t, s, &sdk.Tool{
 		Name:        "list_folders",
 		Description: "List the folders of a mailbox with their role and how many messages they hold and how many are unread.",
 		Annotations: annotations("List folders", true, false, true),

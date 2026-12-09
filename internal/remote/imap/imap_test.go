@@ -3,6 +3,7 @@ package imap
 import (
 	"context"
 	"crypto/tls"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -189,7 +190,15 @@ func TestBlockedWithoutAllowPrivate(t *testing.T) {
 }
 
 func TestTooLarge(t *testing.T) {
-	ts := startServer(t, false, false, "A", "B", "C")
+	// The client's reader may already wait in a read granted with the
+	// earlier budget, which can take in one TLS record (up to 16 KB): the
+	// LIST answer is made larger than that so a later read meets the
+	// small budget.
+	var folders []string
+	for i := range 600 {
+		folders = append(folders, fmt.Sprintf("folder-with-a-long-name-%04d", i))
+	}
+	ts := startServer(t, false, false, folders...)
 	conn, err := dialer().Connect(context.Background(), ts.creds(remote.TLSImplicit))
 	if err != nil {
 		t.Fatal(err)

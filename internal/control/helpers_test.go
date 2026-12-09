@@ -2,6 +2,7 @@ package control
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -108,7 +109,7 @@ func (e *env) user(t *testing.T, email string, admin bool) Actor {
 		t.Fatal(err)
 	}
 	n, _ := e.st.CountUsers(context.Background())
-	slug := allSlug(email)
+	slug := "all-" + strings.Split(email, "@")[0] // fixed names keep the tests readable
 	if n == 0 {
 		slug = "all"
 	}

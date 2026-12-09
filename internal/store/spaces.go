@@ -198,6 +198,19 @@ func (s *Store) UpdateSpace(ctx context.Context, userID string, sp Space, accoun
 			if _, err := r.spaceAccts.DeleteWhere(ctx, ablage.Eq("space_id", sp.ID)); err != nil {
 				return err
 			}
+			// Messages queued in this space from accounts that leave it are
+			// dropped: the space no longer lets anyone send from them.
+			stay := make([]string, 0, len(accounts))
+			for _, sa := range accounts {
+				stay = append(stay, sa.AccountID)
+			}
+			gone := ablage.Eq("space_id", sp.ID)
+			if len(stay) > 0 {
+				gone = ablage.And(gone, ablage.Not(ablage.In("account_id", stay...)))
+			}
+			if _, err := dropPending(ctx, r, gone); err != nil {
+				return err
+			}
 			for _, sa := range accounts {
 				if err := putSpaceAccount(ctx, r, sp.ID, sa); err != nil {
 					return err

@@ -141,18 +141,38 @@ func (s *Store) DeleteAccess(ctx context.Context, userID, id string) (Access, er
 		if err := r.accesses.Delete(ctx, id); err != nil {
 			return missing(err, errAccessNotFound)
 		}
+		// What the program queued goes with its access.
+		if _, err := dropPending(ctx, r, ablage.Eq("access_id", id)); err != nil {
+			return err
+		}
 		out = accessOf(row)
 		return nil
 	})
 	return out, err
 }
 
-// DeleteAccessesByGrant removes the OAuth accesses of a grant and returns
-// how many there were.
+// DeleteAccessesByGrant removes the OAuth accesses of a grant, with the
+// messages they queued, and returns how many there were.
 func (s *Store) DeleteAccessesByGrant(ctx context.Context, grantID string) (int, error) {
 	if grantID == "" {
 		return 0, nil
 	}
-	n, err := s.r.accesses.DeleteWhere(ctx, ablage.And(ablage.Eq("oauth_grant_id", grantID), ablage.Eq("kind", AccessOAuth)))
-	return int(n), err
+	n := 0
+	err := s.tx(ctx, func(r repos) error {
+		rows, err := r.accesses.Find(ctx, ablage.Query{Where: ablage.And(ablage.Eq("oauth_grant_id", grantID), ablage.Eq("kind", AccessOAuth))})
+		if err != nil {
+			return err
+		}
+		for _, a := range rows {
+			if err := r.accesses.Delete(ctx, a.ID); err != nil && !errors.Is(err, ablage.ErrNotFound) {
+				return err
+			}
+			if _, err := dropPending(ctx, r, ablage.Eq("access_id", a.ID)); err != nil {
+				return err
+			}
+		}
+		n = len(rows)
+		return nil
+	})
+	return n, err
 }

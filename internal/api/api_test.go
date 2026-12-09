@@ -189,7 +189,7 @@ func TestSetupFlowAndSecrets(t *testing.T) {
 		t.Fatalf("%+v", rep)
 	}
 	var acc control.Account
-	if st, _ := ann.do("POST", "/api/accounts", accBody, &acc); st != 201 || !acc.Has.IMAP || acc.SpaceSlug != "ann-work-example" {
+	if st, _ := ann.do("POST", "/api/accounts", accBody, &acc); st != 201 || !acc.Has.IMAP || acc.SpaceSlug == "" || strings.Contains(acc.SpaceSlug, "ann") {
 		t.Fatalf("%d %+v", st, acc)
 	}
 	ann.want(200, "GET", "/api/accounts", nil, nil)

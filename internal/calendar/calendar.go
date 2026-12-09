@@ -124,16 +124,33 @@ func Calendars(ctx context.Context, a Account) ([]Calendar, error) {
 	return listCalendars(ctx, s, c)
 }
 
-func listCalendars(ctx context.Context, s *davcore.Session, c *caldav.Client) ([]Calendar, error) {
+// eventCalendars are the calendars in the home that hold events. They
+// are remembered as the collections ids may name.
+func eventCalendars(ctx context.Context, s *davcore.Session, c *caldav.Client) ([]caldav.Calendar, error) {
 	cals, err := c.FindCalendars(ctx, s.HomePath)
 	if err != nil && cals == nil {
 		return nil, s.Classify(err, false)
 	}
-	out := []Calendar{}
+	out := []caldav.Calendar{}
+	paths := []string{}
 	for _, cal := range cals {
 		if !supportsEvents(cal) || !davcore.ValidCollection(cal.Path) || !s.Owns(cal.Path) {
 			continue
 		}
+		out = append(out, cal)
+		paths = append(paths, cal.Path)
+	}
+	s.Remember(paths)
+	return out, nil
+}
+
+func listCalendars(ctx context.Context, s *davcore.Session, c *caldav.Client) ([]Calendar, error) {
+	cals, err := eventCalendars(ctx, s, c)
+	if err != nil {
+		return nil, err
+	}
+	out := []Calendar{}
+	for _, cal := range cals {
 		out = append(out, Calendar{
 			ID:          davcore.FormatCollection(s.Account.Address, cal.Path),
 			Name:        cal.Name,
@@ -145,26 +162,55 @@ func listCalendars(ctx context.Context, s *davcore.Session, c *caldav.Client) ([
 	return out, nil
 }
 
+// isCalendar tells whether path is a calendar of the session's account
+// that holds events, as the server lists it. A home may be "/" or a base
+// shared with address books (Nextcloud's /remote.php/dav/): an id naming
+// an address book, the home or any other collection is refused.
+func isCalendar(ctx context.Context, s *davcore.Session, c *caldav.Client, path string) error {
+	ok, err := s.Listed(ctx, path, func(ctx context.Context) ([]string, error) {
+		cals, err := eventCalendars(ctx, s, c)
+		paths := make([]string, 0, len(cals))
+		for _, cal := range cals {
+			paths = append(paths, cal.Path)
+		}
+		return paths, err
+	})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // collection reads a calendar id of the session's account.
-func collection(s *davcore.Session, id string) (string, error) {
+func collection(ctx context.Context, s *davcore.Session, c *caldav.Client, id string) (string, error) {
 	acct, path, err := davcore.ParseCollection(id)
 	if err != nil {
 		return "", err
 	}
-	if !davcore.SameAccount(acct, s.Account.Address) || !s.Owns(path) {
+	if !davcore.SameAccount(acct, s.Account.Address) {
 		return "", ErrNotFound
+	}
+	if err := isCalendar(ctx, s, c, path); err != nil {
+		return "", err
 	}
 	return path, nil
 }
 
-// object reads an event id of the session's account.
-func object(s *davcore.Session, id string) (davcore.ID, error) {
+// object reads an event id of the session's account. The name is one
+// path segment (Parse checks it) in a calendar of the account.
+func object(ctx context.Context, s *davcore.Session, c *caldav.Client, id string) (davcore.ID, error) {
 	oid, err := davcore.Parse(id, true)
 	if err != nil {
 		return davcore.ID{}, err
 	}
-	if !davcore.SameAccount(oid.Account, s.Account.Address) || !s.Owns(oid.Collection) {
+	if !davcore.SameAccount(oid.Account, s.Account.Address) {
 		return davcore.ID{}, ErrNotFound
+	}
+	if err := isCalendar(ctx, s, c, oid.Collection); err != nil {
+		return davcore.ID{}, err
 	}
 	return oid, nil
 }
@@ -195,7 +241,7 @@ func Search(ctx context.Context, a Account, q Query) (events []Event, stopped bo
 	}
 	var paths []string
 	if q.CalendarID != "" {
-		p, err := collection(s, q.CalendarID)
+		p, err := collection(ctx, s, c, q.CalendarID)
 		if err != nil {
 			return nil, false, err
 		}
@@ -269,10 +315,15 @@ func matches(e Event, text string) bool {
 	return false
 }
 
-// fetch reads an object; etag is its current etag.
+// fetch reads an event object; etag is its current etag. Anything that
+// is not an iCalendar object with an event is ErrNotFound.
 func fetch(ctx context.Context, s *davcore.Session, c *caldav.Client, oid davcore.ID) (*ical.Calendar, string, error) {
 	co, err := c.GetCalendarObject(ctx, oid.Path())
 	if err != nil {
+		// Something else than iCalendar (a contact, a collection's page).
+		if strings.HasPrefix(err.Error(), "caldav: expected Content-Type") {
+			return nil, "", ErrNotFound
+		}
 		return nil, "", s.Classify(err, false)
 	}
 	if co.Data == nil || co.Data.Component == nil {
@@ -280,6 +331,11 @@ func fetch(ctx context.Context, s *davcore.Session, c *caldav.Client, oid davcor
 	}
 	if co.ContentLength > MaxObjectBytes || tooLarge(co.Data) {
 		return nil, "", davcore.Invalid("the event is larger than %d bytes", MaxObjectBytes)
+	}
+	// Only an iCalendar object with an event is one: never a task, a
+	// contact or anything else at that address.
+	if !strings.EqualFold(co.Data.Name, ical.CompCalendar) || master(co.Data) == nil {
+		return nil, "", ErrNotFound
 	}
 	return co.Data, co.ETag, nil
 }
@@ -290,7 +346,7 @@ func Get(ctx context.Context, a Account, id string) (Event, error) {
 	if err != nil {
 		return Event{}, err
 	}
-	oid, err := object(s, id)
+	oid, err := object(ctx, s, c, id)
 	if err != nil {
 		return Event{}, err
 	}

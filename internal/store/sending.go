@@ -21,13 +21,16 @@ type PendingSend struct {
 	ExpiresAt time.Time
 	Sealed    []byte
 	Summary   []byte
+	// Marks is how many send marks were counted for the message at
+	// CreatedAt.
+	Marks int
 }
 
 var errPendingNotFound = notFoundf("message not found; it may have been sent, discarded or expired")
 
 func pendingOf(r pendingSendRow) PendingSend {
 	return PendingSend{ID: r.ID, UserID: r.UserID, SpaceID: r.SpaceID, AccountID: r.AccountID, AccessID: r.AccessID,
-		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Sealed: r.Sealed, Summary: r.Summary}
+		CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Sealed: r.Sealed, Summary: r.Summary, Marks: r.Marks}
 }
 
 // CreatePending stores a pending send. p.ID must be set (it is part of the
@@ -42,7 +45,7 @@ func (s *Store) CreatePending(ctx context.Context, p PendingSend) (PendingSend, 
 		created = seconds(p.CreatedAt)
 	}
 	row := pendingSendRow{ID: p.ID, UserID: p.UserID, SpaceID: p.SpaceID, AccountID: p.AccountID, AccessID: p.AccessID,
-		CreatedAt: created, ExpiresAt: seconds(p.ExpiresAt), Sealed: p.Sealed, Summary: p.Summary}
+		CreatedAt: created, ExpiresAt: seconds(p.ExpiresAt), Sealed: p.Sealed, Summary: p.Summary, Marks: p.Marks}
 	if err := s.r.pending.Create(ctx, &row); err != nil {
 		if errors.Is(err, ablage.ErrReference) {
 			return PendingSend{}, notFoundf("the space or account of the message is gone")
@@ -138,18 +141,45 @@ func (s *Store) ReleaseMarks(ctx context.Context, accountID string, n int, at ti
 	if n <= 0 {
 		return nil
 	}
-	return s.tx(ctx, func(r repos) error {
-		rows, err := r.marks.Find(ctx, ablage.Query{Where: ablage.And(ablage.Eq("account_id", accountID), ablage.Eq("at", seconds(at))), Limit: n})
-		if err != nil {
+	return s.tx(ctx, func(r repos) error { return releaseMarks(ctx, r, accountID, n, at) })
+}
+
+func releaseMarks(ctx context.Context, r repos, accountID string, n int, at time.Time) error {
+	if n <= 0 {
+		return nil
+	}
+	rows, err := r.marks.Find(ctx, ablage.Query{Where: ablage.And(ablage.Eq("account_id", accountID), ablage.Eq("at", seconds(at))), Limit: n})
+	if err != nil {
+		return err
+	}
+	for _, m := range rows {
+		if err := r.marks.Delete(ctx, m.ID); err != nil && !errors.Is(err, ablage.ErrNotFound) {
 			return err
 		}
-		for _, m := range rows {
-			if err := r.marks.Delete(ctx, m.ID); err != nil && !errors.Is(err, ablage.ErrNotFound) {
-				return err
+	}
+	return nil
+}
+
+// dropPending removes the pending sends found by where and gives back
+// their send marks: they will never be sent. It returns how many it
+// removed.
+func dropPending(ctx context.Context, r repos, where ablage.Cond) (int, error) {
+	rows, err := r.pending.Find(ctx, ablage.Query{Where: where})
+	if err != nil {
+		return 0, err
+	}
+	for _, p := range rows {
+		if err := r.pending.Delete(ctx, p.ID); err != nil {
+			if errors.Is(err, ablage.ErrNotFound) {
+				continue
 			}
+			return 0, err
 		}
-		return nil
-	})
+		if err := releaseMarks(ctx, r, p.AccountID, p.Marks, p.CreatedAt); err != nil {
+			return 0, err
+		}
+	}
+	return len(rows), nil
 }
 
 // DeleteOldMarks removes every mark made at or before since.

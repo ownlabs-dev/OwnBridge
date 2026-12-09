@@ -42,9 +42,10 @@ export const updateAccount = (id: string, input: Partial<AccountInput>) =>
   request<Account>(`/accounts/${seg(id)}`, { method: 'PATCH', body: input })
 export const deleteAccount = (id: string) => request<void>(`/accounts/${seg(id)}`, { method: 'DELETE' })
 export const detectSettings = (address: string) => request<Detected>('/autodetect', { method: 'POST', body: { address }, changesNoData: true })
-// Tests a connection: with the fields of a form, or with id (and what changed) to test a stored account.
+// Tests a connection: with the fields of a form, or with id (and what changed) to test a stored account. A test of
+// a stored account is kept as its last test, so the pages load it again.
 export const testAccount = (input: TestInput) =>
-  request<TestResults>('/accounts/test', { method: 'POST', body: input, changesNoData: true })
+  request<TestResults>('/accounts/test', { method: 'POST', body: input, changesNoData: !input.id })
 
 export const listSpaces = () => request<Space[]>('/spaces')
 export const getSpace = (id: string) => request<Space>(`/spaces/${seg(id)}`)

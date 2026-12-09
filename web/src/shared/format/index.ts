@@ -72,3 +72,17 @@ export function isPast(value: When, now: Date = new Date()): boolean {
   const date = parse(value)
   return date !== null && date.getTime() <= now.getTime()
 }
+
+/** A size in bytes, rounded to what a person can take in: "820 byte", "12 kB", "3.4 MB". */
+export function formatBytes(bytes: number, { locale }: { locale?: string } = {}): string {
+  const units: [string, number][] = [
+    ['byte', 1],
+    ['kilobyte', 1e3],
+    ['megabyte', 1e6],
+    ['gigabyte', 1e9],
+  ]
+  let [unit, size] = units[0]
+  for (const [u, s] of units) if (bytes >= s) [unit, size] = [u, s]
+  const value = bytes / size
+  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: value < 10 && size > 1 ? 1 : 0 }).format(value)
+}

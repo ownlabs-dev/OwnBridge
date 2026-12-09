@@ -57,15 +57,23 @@ const (
 //     user's password is stopped, also for the right password, without
 //     locking that user out everywhere else;
 //   - per address over all clients (loginMaxPerAddress): bounds guessing
-//     spread over many clients;
+//     spread over many clients. Once exceeded, a wrong password is answered
+//     "too many attempts", and a correct one still signs in, but only from
+//     a network (IPv4 /24, IPv6 /64) that has not failed for the address
+//     within loginWindow and a client that is not over loginMaxPerClient:
+//     a few clients guessing must not lock the person (or the last admin)
+//     out, while those clients themselves stay stopped;
 //   - per client over all addresses (loginMaxPerClient): once exceeded,
 //     every wrong attempt from the client is answered "too many attempts",
 //     but a correct password still signs in. Many people may share one
 //     client address (an office, a proxy), so this limit alone must never
 //     shut out someone who knows their password.
 //
-// The counters are sesam's (auth_rate_limits), so they survive a restart.
-// The setup code counts per client, ChangePassword per user.
+// Only failures count: a correct password takes its attempt back. The
+// counters are sesam's (auth_rate_limits), so they survive a restart; sesam's
+// own limits are put out of reach (noClientLimit), since they are checked
+// before the password and would refuse the right one too. The setup code
+// counts per client, ChangePassword per user.
 const (
 	loginWindow        = 15 * time.Minute
 	loginMaxPerName    = 5
@@ -75,8 +83,8 @@ const (
 	// beyond it requests are turned away instead of queueing for the
 	// memory-hungry password hashing.
 	maxPasswordChecks = 8
-	// noClientLimit puts sesam's own per-client limit out of reach: it
-	// would refuse a correct password too; OwnBridge counts per client
+	// noClientLimit puts sesam's own per-client and per-name limits out of
+	// reach: they would refuse a correct password too; OwnBridge counts
 	// itself (signIn).
 	noClientLimit = 1 << 30
 )
@@ -91,6 +99,11 @@ type signin struct {
 	// user exists.
 	setupCode string
 	checks    chan struct{}
+	// roles serialises changing and removing users, so two admins
+	// demoting or removing each other at the same moment cannot leave no
+	// admin: each change checks, under it, that the acting admin still is
+	// one (OwnBridge is a single process on one database).
+	roles sync.Mutex
 }
 
 // Credentials are a sign-in attempt. ClientIP keys the attempt limits;
@@ -179,6 +192,25 @@ func clientKey(ip string) string {
 	return p.String()
 }
 
+// networkKey is the unit a correct password past the per-address limit is
+// judged by (see signIn): the /24 for IPv4, the /64 for IPv6.
+func networkKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap().WithZone("")
+	bits := 64
+	if a.Is4() {
+		bits = 24
+	}
+	p, err := a.Prefix(bits)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}
+
 // initSignIn sets up sesam on the store, removes sesam users no user
 // points at (left by a failed create or delete) and makes the setup code
 // while there is no user.
@@ -189,7 +221,7 @@ func (s *Service) initSignIn(ctx context.Context, plugins []sesam.Plugin) error 
 		DisableSignUp:        true,
 		MinLength:            minPasswordLen,
 		MaxLength:            maxPasswordLen,
-		MaxAttemptsPerName:   loginMaxPerAddress,
+		MaxAttemptsPerName:   noClientLimit,
 		MaxAttemptsPerClient: noClientLimit,
 		AttemptWindow:        loginWindow,
 	})
@@ -332,29 +364,47 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 }
 
 // signIn checks the credentials with sesam's password plugin, within
-// OwnBridge's attempt limits, and starts a session.
+// OwnBridge's attempt limits (see loginMaxPerName), and starts a session.
 func (s *Service) signIn(ctx context.Context, c Credentials) (sesam.User, string, error) {
 	email := store.NormalizeEmail(c.Email)
 	client := clientKey(c.ClientIP)
 	pairKey, clientLimitKey := "ownbridge:sign-in:pair:"+email+"|"+client, "ownbridge:sign-in:client:"+client
+	addressKey := "ownbridge:sign-in:address:" + email
+	networkFailKey := "ownbridge:sign-in:network:" + email + "|" + networkKey(c.ClientIP)
 	if err := s.auth.Limit(ctx, pairKey, loginMaxPerName, loginWindow); err != nil {
 		return sesam.User{}, "", authError(err)
 	}
-	clientLimited := false
-	if err := s.auth.Limit(ctx, clientLimitKey, loginMaxPerClient, loginWindow); errors.Is(err, sesam.ErrRateLimited) {
-		clientLimited = true
-	} else if err != nil {
+	limited := func(key string, max int) (bool, error) {
+		err := s.auth.Limit(ctx, key, max, loginWindow)
 		var rl *sesam.RateLimitError
-		if !errors.As(err, &rl) {
-			return sesam.User{}, "", newError(Internal, err)
+		if errors.Is(err, sesam.ErrRateLimited) || errors.As(err, &rl) {
+			return true, nil
 		}
-		clientLimited = true
+		return false, err
+	}
+	clientLimited, err := limited(clientLimitKey, loginMaxPerClient)
+	if err != nil {
+		return sesam.User{}, "", newError(Internal, err)
+	}
+	addressLimited, err := limited(addressKey, loginMaxPerAddress)
+	if err != nil {
+		return sesam.User{}, "", newError(Internal, err)
+	}
+	// Counts this network's failures for the address; past 1, it failed
+	// within the window.
+	networkFailed, err := limited(networkFailKey, 1)
+	if err != nil {
+		return sesam.User{}, "", newError(Internal, err)
 	}
 	wrong := func() error {
-		if clientLimited {
+		if clientLimited || addressLimited {
 			return errThrottled
 		}
 		return errWrongCredentials
+	}
+	if addressLimited && (networkFailed || clientLimited) {
+		// Guessing goes on from here: no password is checked.
+		return sesam.User{}, "", errThrottled
 	}
 	if c.Password == "" {
 		// Counted like a wrong password, without hashing anything.
@@ -367,13 +417,19 @@ func (s *Service) signIn(ctx context.Context, c Credentials) (sesam.User, string
 	if err != nil {
 		return sesam.User{}, "", authError(err)
 	}
-	// Only this client's count for the address starts over; a correct
-	// password is no failure of the client.
-	if err := s.auth.ResetLimit(ctx, pairKey); err != nil {
-		slog.Warn("could not reset sign-in attempts", "err", err)
+	// A correct password is no failure: this client's and this network's
+	// counts for the address start over, and the attempt is taken back
+	// from the others (not reset: someone signing in must not give those
+	// guessing a fresh allowance).
+	for _, key := range []string{pairKey, networkFailKey} {
+		if err := s.auth.ResetLimit(ctx, key); err != nil {
+			slog.Warn("could not reset sign-in attempts", "err", err)
+		}
 	}
-	if err := s.auth.UndoLimit(ctx, clientLimitKey); err != nil {
-		slog.Warn("could not reset sign-in attempts", "err", err)
+	for _, key := range []string{clientLimitKey, addressKey} {
+		if err := s.auth.UndoLimit(ctx, key); err != nil {
+			slog.Warn("could not reset sign-in attempts", "err", err)
+		}
 	}
 	return au, secret, nil
 }
@@ -629,7 +685,7 @@ func (s *Service) CreateUser(ctx context.Context, a Actor, email, pw string, adm
 		return User{}, err
 	}
 	u, _, err := s.store.CreateUser(ctx, store.NewUser{ID: id, SealedKey: sealedKey, Email: e, AuthUserID: au.ID, Admin: admin,
-		AllName: AllSpaceName, AllSlug: allSlug(e)})
+		AllName: AllSpaceName, AllSlug: allSlug()})
 	if err != nil {
 		s.dropAuthUser(ctx, au.ID)
 		if errors.Is(err, store.ErrConflict) && !errors.Is(err, store.ErrSlugTaken) {
@@ -645,18 +701,21 @@ func (s *Service) CreateUser(ctx context.Context, a Actor, email, pw string, adm
 	return userView(u), nil
 }
 
-// allSlug is the wanted slug of a later user's "all" space:
-// "all-<local part>" (the first user's is "all").
-func allSlug(email string) string {
-	local := email
-	if i := strings.LastIndex(email, "@"); i >= 0 {
-		local = email[:i]
+// allSlug is the slug of a later user's "all" space (the first user's is
+// "all"): "all-" and random letters. It is not taken from the person's
+// address, because the metadata of every MCP address can be asked for
+// without signing in, which would tell anyone who has an account here.
+func allSlug() string { return "all-" + randomSlugPart(10) }
+
+// randomSlugPart is n random characters that are valid in a slug and easy
+// to read (no 0/o or 1/l).
+func randomSlugPart(n int) string {
+	const letters = "abcdefghijkmnpqrstuvwxyz23456789"
+	b := randomBytes(n)
+	for i := range b {
+		b[i] = letters[int(b[i])%len(letters)]
 	}
-	part := slugify(local, MaxSlugLen-len("all-")-4)
-	if part == "" {
-		part = "user"
-	}
-	return "all-" + part
+	return string(b)
 }
 
 // DeleteUser removes another user with everything they have. Admins
@@ -667,6 +726,11 @@ func (s *Service) DeleteUser(ctx context.Context, a Actor, id string) error {
 	}
 	if id == a.UserID {
 		return coded(Conflict, "delete_self", "you cannot remove yourself; ask another administrator")
+	}
+	s.signin.roles.Lock()
+	defer s.signin.roles.Unlock()
+	if err := s.stillAdmin(ctx, a); err != nil {
+		return err
 	}
 	u, err := s.store.User(ctx, id)
 	if err != nil {
@@ -727,6 +791,11 @@ func (s *Service) UpdateUser(ctx context.Context, a Actor, id string, up UserUpd
 			return User{}, coded(Invalid, "limit_invalid", "a limit must be between 0 (no limit) and {max}", "max", strconv.Itoa(maxLimit))
 		}
 	}
+	s.signin.roles.Lock()
+	defer s.signin.roles.Unlock()
+	if err := s.stillAdmin(ctx, a); err != nil {
+		return User{}, err
+	}
 	u, err := s.store.UpdateUser(ctx, id, store.UserUpdate{Admin: up.Admin, MaxAccounts: up.MaxAccounts, MaxSpaces: up.MaxSpaces, MaxAccesses: up.MaxAccesses})
 	if err != nil {
 		return User{}, storeError(err)
@@ -734,6 +803,24 @@ func (s *Service) UpdateUser(ctx context.Context, a Actor, id string, up UserUpd
 	s.record(ctx, a, "user.update", u.Email, fmt.Sprintf("administrator %t, at most %d accounts, %d spaces, %d accesses (0: no limit)",
 		u.Admin, u.MaxAccounts, u.MaxSpaces, u.MaxAccesses))
 	return userView(u), nil
+}
+
+// stillAdmin checks, with signin.roles held, that the acting admin is
+// still one: the actor was read from the session before another admin may
+// have demoted or removed them. Since admins never change or remove
+// themselves, an admin acting under the lock always leaves one admin.
+func (s *Service) stillAdmin(ctx context.Context, a Actor) error {
+	u, err := s.store.User(ctx, a.UserID)
+	if errors.Is(err, store.ErrNotFound) {
+		return errAdminOnly
+	}
+	if err != nil {
+		return storeError(err)
+	}
+	if !u.Admin {
+		return errAdminOnly
+	}
+	return nil
 }
 
 // ResetUserPassword sets a new password for the user with the address and

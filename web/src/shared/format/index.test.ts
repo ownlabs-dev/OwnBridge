@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatDateTime, formatTime, formatWeekday, formatWeekdayTime } from './index.ts'
+import { formatBytes, formatDate, formatDateTime, formatTime, formatWeekday, formatWeekdayTime } from './index.ts'
 
 // Saturday 2 December 2028, 18:05 in UTC.
 const AT = '2028-12-02T18:05:00Z'
@@ -54,5 +54,14 @@ describe('dates and times follow the locale', () => {
 
   it('takes whole seconds since 1970, as the server keeps them', () => {
     expect(formatDateTime(Date.parse(AT) / 1000, { locale: 'de-DE', ...UTC })).toBe('02.12.2028, 18:05')
+  })
+})
+
+describe('sizes', () => {
+  it('rounds to a unit a person can take in', () => {
+    expect(formatBytes(820, { locale: 'en-US' })).toBe('820 byte')
+    expect(formatBytes(12_345, { locale: 'en-US' })).toBe('12 kB')
+    expect(formatBytes(3_400_000, { locale: 'en-US' })).toBe('3.4 MB')
+    expect(formatBytes(3_400_000, { locale: 'de-DE' })).toBe('3,4 MB')
   })
 })

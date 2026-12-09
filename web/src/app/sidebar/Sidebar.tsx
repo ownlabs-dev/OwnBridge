@@ -229,11 +229,16 @@ function Row({ row, current }: { row: ColumnRow; current: boolean }) {
           <row.icon />
         </NavigationMenuLinkIcon>
         <span className="nav-row-text">
-          <span className="nav-row-label">{row.label}</span>
+          {/* The commas between the parts are read, not shown. They end the text before them: each part is
+              its own box, so a comma of its own would be read with a space before it ("All accounts , /all"). */}
+          <span className="nav-row-label">
+            {row.label}
+            {row.hint || row.statusText ? <span className="spoken-only">,</span> : null}
+          </span>
           {row.hint ? (
             <span className="nav-row-hint">
-              <span className="visually-hidden">, </span>
               {row.hint}
+              {row.statusText ? <span className="spoken-only">,</span> : null}
             </span>
           ) : null}
         </span>
@@ -241,7 +246,7 @@ function Row({ row, current }: { row: ColumnRow; current: boolean }) {
         {row.status ? (
           <>
             <span className="nav-row-dot" data-status={row.status} aria-hidden="true" />
-            <span className="visually-hidden">, {row.statusText}</span>
+            <span className="visually-hidden">{row.statusText}</span>
           </>
         ) : null}
       </NavigationMenuLink>

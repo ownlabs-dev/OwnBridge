@@ -5,7 +5,8 @@ package mcpd
 // submission pipeline; recipients checked against the space's send policy
 // (control.Access.RecipientAllowed) and counted by control
 // (ReserveSendMarks); with "confirm" the message waits for the person in
-// OwnBridge (control.QueuePending).
+// OwnBridge (control.QueuePending, which shows the person the prepared
+// message and counts it).
 
 import (
 	"context"
@@ -129,19 +130,17 @@ func (t *tools) send(ctx context.Context, c call, req sendReq) (sentOut, error) 
 		return sentOut{}, plainError("this program may send from " + req.g.Address + " only to the addresses and domains on its allowlist, " +
 			"and these recipients are not on it: " + strings.Join(list, ", ") + ". Nothing was sent")
 	}
-	done, err := t.o.Control.ReserveSendMarks(ctx, c.acc, req.g.AccountID, len(outside))
-	if err != nil {
-		return sentOut{}, err
-	}
 	if req.g.Confirm {
-		_, err := t.o.Control.QueuePending(ctx, c.acc, req.g.AccountID, control.PendingMessage{From: p.From, Rcpt: p.Rcpt, Message: p.Msg,
-			Summary: control.PendingSummary{From: p.From, To: req.draft.To, Cc: req.draft.Cc, Subject: req.draft.Subject, Preview: req.draft.Text}})
-		// A queued message keeps its count: the person may still send it.
-		done(err == nil)
-		if err != nil {
+		// control reads what the person sees from the prepared message
+		// itself and counts the recipients against the cap.
+		if _, err := t.o.Control.QueuePending(ctx, c.acc, req.g.AccountID, control.PendingMessage{From: p.From, Rcpt: p.Rcpt, Message: p.Msg}); err != nil {
 			return sentOut{}, err
 		}
 		return sentOut{Pending: true, ConfirmHint: ConfirmHint}, nil
+	}
+	done, err := t.o.Control.ReserveSendMarks(ctx, c.acc, req.g.AccountID, len(outside))
+	if err != nil {
+		return sentOut{}, err
 	}
 	req.opts.NoChanges = !req.g.Organise
 	s, err := t.o.Backend.Mail.Deliver(ctx, req.ma, p, req.opts)

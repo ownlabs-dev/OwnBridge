@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -449,7 +450,7 @@ func TestSendPolicyAndConfirm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].Subject != "Offer" || !slices.Equal(list[0].To, []string{"carol@else.example"}) || list[0].Account != "ann@example.org" {
+	if len(list) != 1 || list[0].Subject != "Offer" || !slices.Equal(list[0].To, []control.PendingAddress{{Email: "carol@else.example"}}) || list[0].Account != "ann@example.org" {
 		t.Fatalf("queue: %+v", list)
 	}
 }
@@ -623,5 +624,189 @@ func TestCalendarEndToEnd(t *testing.T) {
 	ro := e.connect("/mcp/a/"+acc.SpaceSlug, e.Token(e.ann, acc.SpaceID, true, false))
 	if names := toolNames(t, ro); slices.Contains(names, "create_event") || !slices.Contains(names, "search_events") {
 		t.Fatalf("read only: %v", names)
+	}
+}
+
+// The queue shows the person what would be sent, read from the prepared
+// message: every recipient with To, Cc or Bcc, the whole text (cut only
+// past a generous limit), whether there is an HTML version, and every
+// attachment, the forwarded original among them.
+func TestPendingShowsWhatIsSent(t *testing.T) {
+	e := newEnv(t)
+	imapSrv := mcpdtest.StartIMAP(t)
+	acc := e.Account(e.ann, "ann@example.org", mcpdtest.Servers{IMAP: imapSrv})
+	imapSrv.Deliver(t, "ann@example.org", "INBOX", "From: Bob <bob@example.net>\nTo: ann@example.org\nSubject: Report\n"+
+		"Message-ID: <report@example.net>\nDate: Mon, 7 Dec 2026 10:00:00 +0000\n\nThe numbers.\n")
+	e.AccountSpace(e.ann, acc, control.SpaceAccount{Send: true, SendPolicy: control.PolicyAnyone, Confirm: true})
+	cs := e.connect("/mcp/a/"+acc.SpaceSlug, e.Token(e.ann, acc.SpaceID, false, false))
+
+	long := strings.Repeat("Ten bytes. ", 3000) // 33 000 bytes
+	res := callTool(t, cs, "send_message", map[string]any{
+		"to": []string{"Carol <carol@else.example>"}, "cc": []string{"dave@else.example"}, "bcc": []string{"Hidden <eve@hidden.example>"},
+		"subject": "Offer", "text": "Dear Carol\n" + long, "html": "<p>Dear Carol</p>",
+		"attachments": []map[string]any{{"filename": "offer.pdf", "content_type": "application/pdf", "data": "JVBERi0xLjQK"}},
+	})
+	var out sentOut
+	structured(t, res, &out)
+	if !out.Pending {
+		t.Fatalf("not queued: %+v", out)
+	}
+	list, err := e.Control.PendingSends(context.Background(), e.ann)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	p := list[0]
+	if p.From.Email != "ann@example.org" || !slices.Equal(p.To, []control.PendingAddress{{Name: "Carol", Email: "carol@else.example"}}) ||
+		!slices.Equal(p.Cc, []control.PendingAddress{{Email: "dave@else.example"}}) ||
+		!slices.Equal(p.Bcc, []control.PendingAddress{{Email: "eve@hidden.example"}}) {
+		t.Fatalf("recipients: %+v", p)
+	}
+	if !p.HasHTML || !p.TextCut || !strings.HasPrefix(p.Text, "Dear Carol\nTen bytes.") || len(p.Text) < 20<<10-20 || len(p.Text) > 20<<10 {
+		t.Fatalf("text: html %v cut %v len %d", p.HasHTML, p.TextCut, len(p.Text))
+	}
+	if !slices.Equal(p.Attachments, []control.PendingAttachment{{Name: "offer.pdf", Size: 9}}) {
+		t.Fatalf("attachments: %+v", p.Attachments)
+	}
+	// The JSON the web interface reads.
+	b, _ := json.Marshal(p)
+	for _, k := range []string{`"to":[{"name":"Carol","email":"carol@else.example"}]`, `"bcc":[{`, `"text_cut":true`, `"has_html":true`,
+		`"attachments":[{"name":"offer.pdf","size":9}]`} {
+		if !strings.Contains(string(b), k) {
+			t.Fatalf("%s lacks %s", b, k)
+		}
+	}
+	if err := e.Control.DiscardPending(context.Background(), e.ann, p.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// A forward carries the original as an attachment.
+	res = callTool(t, cs, "search_messages", map[string]any{"folder": "INBOX"})
+	var page struct {
+		Messages []summaryOut `json:"messages"`
+	}
+	structured(t, res, &page)
+	res = callTool(t, cs, "forward_message", map[string]any{"id": page.Messages[0].ID, "to": []string{"carol@else.example"}, "text": "FYI"})
+	structured(t, res, &out)
+	list, _ = e.Control.PendingSends(context.Background(), e.ann)
+	if len(list) != 1 || len(list[0].Attachments) != 1 || !strings.HasSuffix(list[0].Attachments[0].Name, ".eml") ||
+		list[0].Attachments[0].Size == 0 || list[0].Subject != "Fwd: Report" || list[0].HasHTML || list[0].TextCut {
+		t.Fatalf("forward: %+v", list)
+	}
+}
+
+// readWatch records whether anything read the body.
+type readWatch struct {
+	read bool
+	r    io.Reader
+}
+
+func (w *readWatch) Read(p []byte) (int, error) {
+	w.read = true
+	return w.r.Read(p)
+}
+
+// The token is checked before the body is read: a request without a valid
+// one cannot make the server read up to 32 MB.
+func TestAuthenticatesBeforeReadingBody(t *testing.T) {
+	e := newEnv(t)
+	acc := e.Account(e.ann, "ann@example.org", mcpdtest.Servers{})
+	for _, token := range []string{"", "obr_unknown"} {
+		body := &readWatch{r: strings.NewReader(initialize)}
+		req := httptest.NewRequest("POST", "/mcp/a/"+acc.SpaceSlug, body)
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized || body.read {
+			t.Fatalf("token %q: %d, body read %v", token, rec.Code, body.read)
+		}
+	}
+}
+
+// Requests in flight are capped per client address and overall, before
+// authentication.
+func TestInFlightLimits(t *testing.T) {
+	e := newEnv(t)
+	e.h.flight = newInFlight(3, 2)
+	acc := e.Account(e.ann, "ann@example.org", mcpdtest.Servers{})
+	token := e.Token(e.ann, acc.SpaceID, false, false)
+	path := "/mcp/a/" + acc.SpaceSlug
+	// Slow requests: authenticated, their bodies still coming.
+	var writers []*io.PipeWriter
+	var wg sync.WaitGroup
+	start := func(ip string) {
+		pr, pw := io.Pipe()
+		writers = append(writers, pw)
+		req := httptest.NewRequest("POST", path, pr)
+		req.RemoteAddr = ip + ":1234"
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Authorization", "Bearer "+token)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e.h.ServeHTTP(httptest.NewRecorder(), req)
+		}()
+	}
+	inFlight := func() int {
+		e.h.flight.mu.Lock()
+		defer e.h.flight.mu.Unlock()
+		return e.h.flight.total
+	}
+	wait := func(n int) {
+		t.Helper()
+		for i := 0; inFlight() != n; i++ {
+			if i > 500 {
+				t.Fatalf("in flight %d, want %d", inFlight(), n)
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+	}
+	quick := func(ip, tok string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(initialize))
+		req.RemoteAddr = ip + ":1234"
+		req.Header.Set("Content-Type", "application/json")
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	start("192.0.2.10")
+	start("192.0.2.10")
+	wait(2)
+	// A third from the same address, even without a token, is refused.
+	if code := quick("192.0.2.10", ""); code != http.StatusTooManyRequests {
+		t.Fatalf("per address: %d", code)
+	}
+	start("192.0.2.11")
+	wait(3)
+	if code := quick("192.0.2.12", ""); code != http.StatusTooManyRequests {
+		t.Fatalf("overall: %d", code)
+	}
+	for _, w := range writers {
+		w.Close()
+	}
+	wg.Wait()
+	if n := inFlight(); n != 0 {
+		t.Fatalf("places not given back: %d", n)
+	}
+	if code := quick("192.0.2.10", ""); code != http.StatusUnauthorized {
+		t.Fatalf("after: %d", code)
+	}
+}
+
+// Folder names come from the mail server: list_folders fences its answer.
+func TestListFoldersFenced(t *testing.T) {
+	e := newEnv(t)
+	imapSrv := mcpdtest.StartIMAP(t)
+	acc := e.Account(e.ann, "ann@example.org", mcpdtest.Servers{IMAP: imapSrv})
+	cs := e.connect("/mcp/a/"+acc.SpaceSlug, e.Token(e.ann, acc.SpaceID, false, false))
+	res := callTool(t, cs, "list_folders", nil)
+	if txt := toolText(res); !strings.HasPrefix(txt, "<mail-content-") || !strings.Contains(txt, "INBOX") {
+		t.Fatalf("list_folders not fenced: %s", txt)
 	}
 }

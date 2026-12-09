@@ -91,8 +91,15 @@ func (a Account) discover(ctx context.Context, base *url.URL, service string) (s
 	if fatal(err) {
 		return "", err
 	}
+	// The well-known address may lead to another host; credentials go
+	// only to the host of the address the person entered.
+	var refused error
 	if wk != nil {
-		candidates = append(candidates, wk)
+		if sameOrigin(wk, base) {
+			candidates = append(candidates, wk)
+		} else {
+			refused = otherHost(service)
+		}
 	}
 	if len(candidates) == 0 {
 		candidates = append(candidates, base)
@@ -109,6 +116,9 @@ func (a Account) discover(ctx context.Context, base *url.URL, service string) (s
 		if err != nil {
 			lastErr = err
 		}
+	}
+	if refused != nil && !isOtherHost(lastErr) {
+		lastErr = refused
 	}
 	if lastErr == nil {
 		lastErr = remote.Fail(remote.CodeNotFound, "nothing found at this address")
@@ -156,7 +166,8 @@ func (a Account) wellKnown(ctx context.Context, base *url.URL, service string) (
 
 // homeAt asks the server at u for the current user's principal and its
 // home set. When u is itself a home (servers without principals), it is
-// returned.
+// returned. A home on another host than u is refused (otherHost): the
+// credentials go only to u's scheme, host and port.
 func (a Account) homeAt(ctx context.Context, u *url.URL, service string) (string, error) {
 	hc, cs := a.httpClient(false)
 	client := webdav.HTTPClientWithBasicAuth(hc, a.Username, a.Password)
@@ -195,5 +206,15 @@ func (a Account) homeAt(ctx context.Context, u *url.URL, service string) (string
 	if home == "" {
 		return "", remote.Fail(remote.CodeNotFound, "the server names no home for this account")
 	}
-	return abs(u, home), nil
+	// go-webdav keeps only the path of the href; a path starting with
+	// "//" (an encoded "/%2Fother.host/…") would name another host.
+	if strings.HasPrefix(home, "//") {
+		return "", otherHost(service)
+	}
+	h := abs(u, home)
+	hu, err := url.Parse(h)
+	if h == "" || err != nil || !sameOrigin(hu, u) {
+		return "", otherHost(service)
+	}
+	return h, nil
 }

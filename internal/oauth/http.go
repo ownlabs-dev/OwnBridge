@@ -32,7 +32,7 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	mux.Handle(ResourceWellKnown+"/mcp/{slug}", s.plugin.ResourceMetadata(spaces))
 	mux.Handle(ResourceWellKnown+"/mcp/a/{slug}", s.plugin.ResourceMetadata(accounts))
 	mux.HandleFunc("GET "+AuthorizePath, s.authorize)
-	mux.HandleFunc(TokenPath, s.passTo("/oauth2/token"))
+	mux.HandleFunc(TokenPath, s.token)
 	mux.HandleFunc(RevokePath, s.revoke)
 	mux.HandleFunc(RegisterPath, s.register)
 	mux.HandleFunc("GET "+ConsentPath, s.consentRedirect)
@@ -81,14 +81,20 @@ func (s *Server) sesamRequest(r *http.Request, ctx context.Context, path string)
 	return r2
 }
 
-// passTo serves one of sesam's public endpoints.
-func (s *Server) passTo(path string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.ready(w) {
-			return
-		}
-		s.auth.Handler().ServeHTTP(w, s.sesamRequest(r, r.Context(), path))
+// token is sesam's token endpoint, after the limit on programs learnt
+// from their metadata document.
+func (s *Server) token(w http.ResponseWriter, r *http.Request) {
+	if !s.ready(w) {
+		return
 	}
+	form, ok := peekForm(w, r)
+	if !ok {
+		return
+	}
+	if !s.metadataClientAllowed(w, r, formClientID(r, form), false) {
+		return
+	}
+	s.auth.Handler().ServeHTTP(w, s.sesamRequest(r, r.Context(), "/oauth2/token"))
 }
 
 func (s *Server) ready(w http.ResponseWriter) bool {
@@ -99,18 +105,91 @@ func (s *Server) ready(w http.ResponseWriter) bool {
 	return true
 }
 
-// register limits dynamic registrations per client before sesam takes it.
+// peekForm reads a form-encoded POST body (at most 64 KiB, as sesam takes)
+// and puts it back for sesam. Other requests have no form (nil); false
+// means the answer was written.
+func peekForm(w http.ResponseWriter, r *http.Request) (url.Values, bool) {
+	if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
+		return nil, true
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	if err != nil {
+		http.Error(w, "the request could not be read", http.StatusBadRequest)
+		return nil, false
+	}
+	r.Body = io.NopCloser(strings.NewReader(string(body)))
+	form, err := url.ParseQuery(string(body))
+	if err != nil {
+		return nil, true // sesam answers it
+	}
+	return form, true
+}
+
+// formClientID is the client id of a token or revocation request, as sesam
+// reads it: from HTTP Basic or the form.
+func formClientID(r *http.Request, form url.Values) string {
+	if id, _, ok := r.BasicAuth(); ok {
+		id, _ = url.QueryUnescape(id)
+		return id
+	}
+	return form.Get("client_id")
+}
+
+// metadataClientAllowed applies metadataPerHour when clientID is the
+// address of a metadata document OwnBridge does not know yet: sesam would
+// fetch it and keep the program as a row. false means the answer (429)
+// was written; page answers with a plain page for the browser instead of
+// OAuth's JSON.
+func (s *Server) metadataClientAllowed(w http.ResponseWriter, r *http.Request, clientID string, page bool) bool {
+	if !strings.HasPrefix(clientID, "https://") || len(clientID) > 2048 {
+		return true
+	}
+	ctx := r.Context()
+	_, err := s.plugin.Client(ctx, clientID)
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, sesam.ErrNotFound) {
+		err = s.auth.Limit(ctx, "ownbridge:oauth-metadata:"+s.clientNet(r), metadataPerHour, time.Hour)
+	}
+	var rl *sesam.RateLimitError
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, sesam.ErrRateLimited), errors.As(err, &rl):
+		w.Header().Set("Retry-After", "3600")
+		if page {
+			plainPage(w, http.StatusTooManyRequests, "Too many programs connected from this address; try again later.")
+			return false
+		}
+		sesam.WriteJSON(w, http.StatusTooManyRequests, map[string]string{"error": "invalid_request",
+			"error_description": "Too many programs connected from this address; try again later."})
+		return false
+	}
+	slog.Error("oauth: program limit", "err", err)
+	http.Error(w, "something went wrong on the server", http.StatusInternalServerError)
+	return false
+}
+
+// clientNet is the network of the request's client (see clientNet).
+func (s *Server) clientNet(r *http.Request) string {
+	if s.clientIP == nil {
+		return ""
+	}
+	return clientNet(s.clientIP(r))
+}
+
+// register limits dynamic registrations per client network before sesam
+// takes it.
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if !s.ready(w) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		key := "ownbridge:oauth-register:"
-		if s.clientIP != nil {
-			key += s.clientIP(r)
-		}
+		key := "ownbridge:oauth-register:" + s.clientNet(r)
 		err := s.auth.Limit(r.Context(), key, registerPerHour, time.Hour)
-		if errors.Is(err, sesam.ErrRateLimited) {
+		var rl *sesam.RateLimitError
+		if errors.Is(err, sesam.ErrRateLimited) || errors.As(err, &rl) {
 			w.Header().Set("Retry-After", "3600")
 			sesam.WriteJSON(w, http.StatusTooManyRequests, map[string]string{"error": "invalid_request",
 				"error_description": "Too many programs registered from this address; try again later."})
@@ -132,17 +211,16 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	if !s.ready(w) {
 		return
 	}
+	form, ok := peekForm(w, r)
+	if !ok {
+		return
+	}
+	if !s.metadataClientAllowed(w, r, formClientID(r, form), false) {
+		return
+	}
 	var before *tokenInfo
-	if r.Method == http.MethodPost && strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
-		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-		if err != nil {
-			http.Error(w, "the request could not be read", http.StatusBadRequest)
-			return
-		}
-		r.Body = io.NopCloser(strings.NewReader(string(body)))
-		if form, err := url.ParseQuery(string(body)); err == nil {
-			before = s.tokenInfo(r.Context(), form.Get("token"))
-		}
+	if form != nil {
+		before = s.tokenInfo(r.Context(), form.Get("token"))
 	}
 	s.auth.Handler().ServeHTTP(w, s.sesamRequest(r, r.Context(), "/oauth2/revoke"))
 	if before == nil || before.kind != "refresh" {
@@ -199,10 +277,17 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	if !s.ready(w) {
 		return
 	}
+	if len(r.URL.RawQuery) > maxAuthorizeQuery {
+		plainPage(w, http.StatusBadRequest, "This program's request is too long to be read.")
+		return
+	}
 	q := r.URL.Query()
 	if len(q["resource"]) == 0 {
 		plainPage(w, http.StatusBadRequest, "This program did not say which space it wants to use. "+
 			"Connect it with the address of a space as OwnBridge shows it, e.g. "+s.Resource("<space>", false)+".")
+		return
+	}
+	if !s.metadataClientAllowed(w, r, q.Get("client_id"), true) {
 		return
 	}
 	sess, u, ok := s.signedIn(r)
@@ -212,7 +297,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 			s.auth.Handler().ServeHTTP(w, s.sesamRequest(r, r.Context(), "/oauth2/authorize"))
 			return
 		}
-		id, ok := s.signIns.put(r.URL.RawQuery, s.o.Now())
+		id, ok := s.signIns.put(q, s.clientNet(r), s.o.Now())
 		if !ok {
 			plainPage(w, http.StatusServiceUnavailable, "Too many programs are connecting right now; try again in a few minutes.")
 			return
@@ -428,10 +513,7 @@ func (s *Server) startSignedIn(r *http.Request, sess sesam.Session, u sesam.User
 		}
 		return e.request, nil
 	}
-	q, err := url.ParseQuery(e.query)
-	if err != nil {
-		return "", errRequestNotFound
-	}
+	q := keepParams(e.params)
 	// Always the consent page: the person is on it already.
 	q.Set("prompt", "consent")
 	r2 := s.sesamRequest(r, sesam.WithCurrent(r.Context(), sesam.Current{Session: sess, User: u}), "/oauth2/authorize")

@@ -36,6 +36,14 @@ mail within the rights you gave it (see [Mail content](#mail-content-is-data)).
   another account's row does not open.
 - Passwords are opened only to sign in to the remote server. The API never
   returns them; it says only whether one is set.
+- A stored password is only used for a server it was already used with
+  (host, port, encryption and user; for calendars and contacts their
+  addresses and user), unless it is typed in the same request. Changing a
+  server, or letting the outgoing server or calendars use the incoming
+  password when they had their own, needs the password typed again; so
+  does the connection test. A stolen session cannot redirect an account to
+  its own server to collect a password, in one step or several. Trusting a
+  new certificate of the same server keeps the password.
 - Messages waiting for confirmation are sealed the same way, with the
   user's key.
 - Access keys (`obr_…`) are shown once and stored only as a SHA-256 hash.
@@ -69,8 +77,14 @@ independent brakes:
    a rolling 24 hours, whatever the policy.
 3. **Confirmation**: with **confirm**, every message waits in the web
    interface until a person sends or discards it; it expires after 24
-   hours. When a person sends it, the allowlist and the cap are checked
-   again.
+   hours. The person sees what would be sent, read from the message
+   itself: every recipient (Bcc too), the text, whether there is an HTML
+   version, and the attachments. When a person sends it, the rights are
+   checked as they are then: the access that queued it still exists, the
+   account is still in the space and may still send, the sender is still
+   one of its addresses, every recipient is still allowed, and the cap
+   holds. Deleting the access or taking the account out of the space
+   removes what waits there.
 
 ## Mail content is data
 
@@ -78,8 +92,8 @@ Everything that comes from a remote server is untrusted: mail text,
 subjects, sender names, attachments, folder names, calendar events,
 contacts, and the servers' own answers.
 
-- Text written by others is passed to programs inside a fence that marks
-  it as data, as OwnMail does; the server's instructions tell programs it
+- Text written by others (folder names included) is passed to programs
+  inside a fence that marks it as data, as OwnMail does; the server's instructions tell programs it
   is never an instruction. Such text never goes into tool descriptions.
 - Reading has hard limits (header size, 200 KB text, 10 MB attachments,
   256 MB and 10 s per search), and every connection has a byte budget and
@@ -131,7 +145,8 @@ into the network it runs in. So:
 | What | Limit |
 |------|-------|
 | requests | 600 per access and 1200 per account in 5 minutes; 4 tool calls per account at the same time |
-| request body | 32 MB on MCP, 1 MB on the web API |
+| request body | 32 MB on MCP (read only after the access was checked), 1 MB on the web API |
+| requests in flight on MCP | 64 at once, 8 per client address, before the access is checked |
 | per call | 1000 ids, 50 messages per page |
 | reading | 200 KB message text, 10 MB per attachment, one search at most 256 MB and 10 s |
 | connections to one account's mail server | at most 2 kept open, closed after 5 minutes without use |

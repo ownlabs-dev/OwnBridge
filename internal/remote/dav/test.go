@@ -45,6 +45,11 @@ func test(ctx context.Context, a Account, homeURL, service string) remote.TestRe
 	if n == 0 {
 		// Perhaps not the home itself: ask for the principal's home.
 		home, herr := a.homeAt(ctx, u, service)
+		if isOtherHost(herr) {
+			r := remote.Result(herr)
+			r.Cert = cs.cert()
+			return r
+		}
 		if herr == nil && home != homeURL {
 			hu, _ := url.Parse(home)
 			if n, err = count(ctx, client, hu, service); err != nil {
@@ -99,7 +104,11 @@ func Home(ctx context.Context, a Account, homeURL, service string) (string, erro
 	if n > 0 {
 		return homeURL, nil
 	}
-	if home, err := a.homeAt(ctx, u, service); err == nil && home != "" {
+	home, err := a.homeAt(ctx, u, service)
+	if isOtherHost(err) {
+		return "", err
+	}
+	if err == nil && home != "" {
 		return home, nil
 	}
 	return homeURL, nil

@@ -178,7 +178,7 @@ func runServe(args []string, stderr io.Writer) error {
 		TrustedProxies: trusted,
 		InsecureHTTP:   strings.HasPrefix(publicURL, "http://"),
 	}
-	mcpOpts := mcpd.Options{Control: svc, Backend: &mcpd.Backend{Mail: mailSvc, Accounts: accounts}, Version: version}
+	mcpOpts := mcpd.Options{Control: svc, Backend: &mcpd.Backend{Mail: mailSvc, Accounts: accounts}, Version: version, ClientIP: apiSrv.ClientIP}
 	oauthDone := make(chan struct{})
 	if oa != nil {
 		oa.Attach(svc, apiSrv.SessionSecret, apiSrv.ClientIP)

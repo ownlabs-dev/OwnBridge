@@ -28,6 +28,51 @@ func TestPublic(t *testing.T) {
 	}
 }
 
+// IPv6 forms that carry an IPv4 address, or lead elsewhere than they
+// seem, are never public servers; with private hosts allowed, those that
+// carry a loopback or unspecified IPv4 address stay refused.
+func TestEmbeddedIPv4Forms(t *testing.T) {
+	for _, c := range []struct {
+		addr            string
+		public, private bool // Public, Allowed with AllowPrivate
+	}{
+		{"::127.0.0.1", false, false},               // IPv4-compatible, loopback
+		{"::8.8.8.8", false, true},                  // IPv4-compatible, public
+		{"::0.0.0.1", false, true},                  // = ::1
+		{"::ffff:0:7f00:1", false, false},           // IPv4-translated, loopback
+		{"::ffff:0:0:0", false, false},              // IPv4-translated, unspecified
+		{"::ffff:0:a00:1", false, true},             // IPv4-translated, private
+		{"::ffff:0:808:808", false, true},           // IPv4-translated, public
+		{"::ffff:7f00:1", false, true},              // IPv4-mapped is IPv4: 127.0.0.1
+		{"64:ff9b::7f00:1", false, false},           // NAT64, loopback
+		{"64:ff9b::808:808", true, true},            // NAT64, public
+		{"64:ff9b:1::7f00:1", false, false},         // local NAT64, loopback
+		{"2002:7f00:1::1", false, false},            // 6to4, loopback
+		{"2002:808:808::1", false, true},            // 6to4, public
+		{"2002:a00:1::1", false, true},              // 6to4, private
+		{"2001:0:808:808::80ff:fefe", false, false}, // Teredo, client 127.0.1.1
+		{"2001:0:7f00:1::f7f7:f7f7", false, false},  // Teredo, server loopback
+		{"2001:0:808:808::f7f7:f7f7", false, true},  // Teredo, public
+		{"100::1", false, true},                     // discard
+		{"fec0::1", false, true},                    // site-local
+		{"2a00:1450:4001::1", true, true},           // ordinary public
+	} {
+		a := netip.MustParseAddr(c.addr)
+		if got := Public(a); got != c.public {
+			t.Errorf("Public(%s) = %v", c.addr, got)
+		}
+		if got := (Policy{}).Allowed(a); got != c.public {
+			t.Errorf("Allowed(%s) = %v", c.addr, got)
+		}
+		if got := (Policy{AllowPrivate: true}).Allowed(a); got != c.private {
+			t.Errorf("Allowed(%s) with private hosts = %v", c.addr, got)
+		}
+		if _, err := (Policy{}).Resolve(context.Background(), c.addr); (err == nil) != c.public {
+			t.Errorf("Resolve(%s): %v", c.addr, err)
+		}
+	}
+}
+
 func TestAllowedPrivate(t *testing.T) {
 	p := Policy{AllowPrivate: true}
 	for s, want := range map[string]bool{

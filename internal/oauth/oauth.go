@@ -33,6 +33,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -63,10 +65,16 @@ const (
 
 // Limits.
 const (
-	// registerPerHour bounds dynamic registrations per client address.
+	// registerPerHour bounds dynamic registrations per client network
+	// (clientNet).
 	registerPerHour = 20
-	// unusedClient: programs that registered themselves and were never
-	// approved are removed after this.
+	// metadataPerHour bounds, per client network, the programs identified
+	// by the address of their metadata document that OwnBridge learns
+	// about: each one becomes a row, like a registration.
+	metadataPerHour = 20
+	// unusedClient: programs that registered themselves or were learnt
+	// from their metadata document and were never approved are removed
+	// after this.
 	unusedClient = 24 * time.Hour
 	// spaceTTL is how long ResourceAllowed trusts what it looked up about a
 	// slug (it runs on every MCP request with an OAuth token). Deleting a
@@ -75,10 +83,14 @@ const (
 	spaceTTL = 15 * time.Second
 	// maxCachedSlugs bounds that cache; beyond it, it starts over.
 	maxCachedSlugs = 10000
-	// signInTTL and maxSignIns bound the requests of people who were not
-	// signed in yet when the program sent them (see signIns).
-	signInTTL  = 10 * time.Minute
-	maxSignIns = 1000
+	// signInTTL, maxSignIns and maxSignInsPerNet bound the requests of
+	// people who were not signed in yet when the program sent them (see
+	// signIns); maxAuthorizeQuery bounds an authorization request's query,
+	// so all of them together stay small.
+	signInTTL         = 10 * time.Minute
+	maxSignIns        = 1000
+	maxSignInsPerNet  = 20
+	maxAuthorizeQuery = 8 << 10
 )
 
 // SpaceKind looks up the kind of the space with the slug; ok false when
@@ -310,8 +322,8 @@ func (s *Server) endGrant(ctx context.Context, grantID string) {
 
 // ---- Cleaning up ----
 
-// Run removes programs that registered themselves and were never
-// approved, now and then, until ctx ends. Expired tokens are removed by
+// Run removes programs that registered themselves (or were learnt from
+// their metadata document) and were never approved, now and then, until ctx ends. Expired tokens are removed by
 // control's cleanup (sesam's DeleteExpired).
 func (s *Server) Run(ctx context.Context) {
 	for {
@@ -338,7 +350,7 @@ func (s *Server) pruneClients(ctx context.Context) error {
 	now := s.o.Now()
 	var old []oauthserver.Client
 	for _, c := range clients {
-		if c.Kind == oauthserver.KindDynamic && now.Sub(c.CreatedAt) >= unusedClient {
+		if (c.Kind == oauthserver.KindDynamic || c.Kind == oauthserver.KindMetadata) && now.Sub(c.CreatedAt) >= unusedClient {
 			old = append(old, c)
 		}
 	}
@@ -375,6 +387,26 @@ func (s *Server) pruneClients(ctx context.Context) error {
 	return nil
 }
 
+// clientNet is the unit OwnBridge limits programs and pending sign-ins
+// in: the address for IPv4, the /64 for IPv6 (one host or customer
+// usually has a whole /64 and could otherwise count as billions of
+// clients).
+func clientNet(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap().WithZone("")
+	if a.Is4() {
+		return a.String()
+	}
+	p, err := a.Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}
+
 // ---- People not signed in yet ----
 
 // signIns are authorization requests of people who were not signed in when
@@ -383,9 +415,32 @@ func (s *Server) pruneClients(ctx context.Context) error {
 // in first. Once they are, reading the request (ConsentHandler) runs the
 // authorization for them and the id stands for sesam's request from then
 // on.
+//
+// Anyone can send such requests, so they are bounded: only the parameters
+// of an authorization request are kept (authorizeParams, from a query of
+// at most maxAuthorizeQuery), at most maxSignInsPerNet per client network
+// (a new one pushes out that network's oldest) and maxSignIns in all
+// (when full, a network pushes out its own oldest; one without any is
+// turned away), each for signInTTL.
 // signInPrefix starts the ids of signIns; sesam's request ids are
 // base64url and never contain a dot.
 const signInPrefix = "si."
+
+// authorizeParams are the parameters of an authorization request sesam
+// reads; others are not kept.
+var authorizeParams = []string{"response_type", "client_id", "redirect_uri", "state", "code_challenge",
+	"code_challenge_method", "resource", "scope", "prompt"}
+
+// keepParams returns only the authorization parameters of q.
+func keepParams(q url.Values) url.Values {
+	out := url.Values{}
+	for _, k := range authorizeParams {
+		if v, ok := q[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
 
 type signIns struct {
 	mu sync.Mutex
@@ -393,7 +448,8 @@ type signIns struct {
 }
 
 type signIn struct {
-	query string // the authorize request's query
+	params url.Values // the authorize request's parameters (keepParams)
+	net    string     // the client's network (clientNet)
 	// request is sesam's request id, once it was made for the person
 	// (userID) who signed in.
 	request string
@@ -401,15 +457,27 @@ type signIn struct {
 	at      time.Time
 }
 
-func (si *signIns) put(query string, now time.Time) (string, bool) {
+func (si *signIns) put(params url.Values, net string, now time.Time) (string, bool) {
 	si.mu.Lock()
 	defer si.mu.Unlock()
 	si.sweepLocked(now)
-	if len(si.m) >= maxSignIns {
+	oldest, n := "", 0
+	for id, e := range si.m {
+		if e.net != net {
+			continue
+		}
+		n++
+		if oldest == "" || e.at.Before(si.m[oldest].at) {
+			oldest = id
+		}
+	}
+	if n >= maxSignInsPerNet || (len(si.m) >= maxSignIns && n > 0) {
+		delete(si.m, oldest)
+	} else if len(si.m) >= maxSignIns {
 		return "", false
 	}
 	id := signInPrefix + sesam.NewToken()
-	si.m[id] = signIn{query: query, at: now}
+	si.m[id] = signIn{params: keepParams(params), net: net, at: now}
 	return id, true
 }
 

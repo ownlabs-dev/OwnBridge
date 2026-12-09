@@ -46,7 +46,9 @@ type ContextDialer interface {
 type Policy struct {
 	// AllowPrivate allows loopback, private and link-local addresses
 	// (flag -allow-private-hosts, for servers in the same network and for
-	// tests). Unspecified, multicast and broadcast addresses stay refused.
+	// tests). Unspecified, multicast and broadcast addresses stay refused,
+	// and so do IPv6 forms that carry a loopback or unspecified IPv4
+	// address (::127.0.0.1, 64:ff9b::7f00:1, 2002:7f00:1::1 …).
 	AllowPrivate bool
 	// Resolver resolves host names; nil means net.DefaultResolver.
 	Resolver Resolver
@@ -83,6 +85,11 @@ func (p Policy) Allowed(a netip.Addr) bool {
 		return false
 	}
 	if p.AllowPrivate {
+		for _, v4 := range EmbeddedIPv4(a) {
+			if v4.IsLoopback() || v4.IsUnspecified() {
+				return false
+			}
+		}
 		return true
 	}
 	return Public(a)

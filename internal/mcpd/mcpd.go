@@ -25,8 +25,11 @@
 //     access); this package only translates. A tool is listed when at
 //     least one account of the space allows it, and every call checks the
 //     account it touches.
-//   - Requests are limited per access and per account (limits.go); over a
-//     limit answers 429 with Retry-After. JSON-RPC batches are refused.
+//   - The token is checked from the headers before the body is read.
+//     Requests in flight are limited overall and per client address before
+//     that, and requests per access and per account after it (limits.go);
+//     over a limit answers 429 with Retry-After. JSON-RPC batches are
+//     refused.
 //   - Mail, events and contacts are untrusted: the server's instructions
 //     and the tools that return them say so, and their text is fenced as
 //     data.
@@ -80,6 +83,9 @@ type Options struct {
 	Version string
 	// Now is the clock of the limits (tests); nil means time.Now.
 	Now func() time.Time
+	// ClientIP is the address of a request's client (api.Server.ClientIP,
+	// which knows the trusted proxies); nil means the direct peer.
+	ClientIP func(*http.Request) string
 }
 
 // Handler serves the MCP endpoints. Mount it at /mcp, /mcp/{slug} and
@@ -88,6 +94,7 @@ type Handler struct {
 	o       Options
 	servers *servers
 	lim     *limiter
+	flight  *inFlight
 	sdk     http.Handler
 	h       http.Handler
 }
@@ -100,7 +107,10 @@ func New(o Options) *Handler {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	h := &Handler{o: o, lim: newLimiter(o.Now)}
+	if o.ClientIP == nil {
+		o.ClientIP = peerIP
+	}
+	h := &Handler{o: o, lim: newLimiter(o.Now), flight: newInFlight(MaxInFlight, MaxInFlightPerIP)}
 	h.servers = newServers(o)
 	h.sdk = sdk.NewStreamableHTTPHandler(
 		func(r *http.Request) *sdk.Server {
@@ -174,6 +184,21 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// Requests in flight, before anything else: a client cannot tie up the
+	// server with many slow requests, signed in or not.
+	done, ok := h.flight.acquire(h.o.ClientIP(r))
+	if !ok {
+		w.Header().Set("Retry-After", "1")
+		writeJSONError(w, http.StatusTooManyRequests, "too many requests at once; wait a moment")
+		return
+	}
+	defer done()
+	// The token comes from the headers: nobody reads up to 32 MB of a
+	// request without a valid one.
+	acc, ok := h.authenticate(w, r, at)
+	if !ok {
+		return
+	}
 	var body []byte
 	if r.Method == http.MethodPost && r.Body != nil {
 		var err error
@@ -194,10 +219,6 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
-	}
-	acc, ok := h.authenticate(w, r, at)
-	if !ok {
-		return
 	}
 	account := ""
 	var msg rpc

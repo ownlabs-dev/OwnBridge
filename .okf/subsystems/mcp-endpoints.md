@@ -3,7 +3,7 @@ type: Subsystem
 title: MCP endpoints
 description: internal/mcpd serves one MCP endpoint per space plus /mcp, authenticates, applies limits, offers only allowed tools and fences content.
 tags: [mcp, tools, limits, ownmail-compatibility]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T19:50:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -56,13 +56,17 @@ Every request counts against its access; a tool call also against the
 account it touches (by `mailbox` or id, else the default account).
 1000 ids per call; 50 results per page; a search reads at most 256 MB and
 runs at most 10 s, then answers `next_cursor`; 200 KB text; 10 MB
-attachment; 32 MB request body; 600 requests per access and 1200 per
-account in 5 minutes; 4 concurrent tool calls per account (`429` with
+attachment; 32 MB request body, read only after the token was checked
+(from the headers); 64 requests in flight, 8 per client address (counted
+before authentication; the address comes from the API's `ClientIP`, which
+knows the trusted proxies); 600 requests per access and 1200 per account
+in 5 minutes; 4 concurrent tool calls per account (`429` with
 `Retry-After`).
 
 # Output
 
-Answers with text written by others are fenced as data
+Answers with text written by others (folder names included) are fenced
+as data
 ([Untrusted content](/concepts/untrusted-content.md)); errors are fixed
 sentences.
 

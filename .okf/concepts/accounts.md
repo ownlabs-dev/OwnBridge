@@ -3,7 +3,7 @@ type: Core Concept
 title: Accounts
 description: One connection to an existing mail account - IMAP and SMTP, optionally CalDAV and CardDAV, with sealed passwords, sender addresses and per-server certificate pins.
 tags: [accounts, imap, smtp, dav, data-model]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T19:50:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -54,12 +54,18 @@ The API never returns passwords, only whether one is set (`has`).
 
 # Changing an account
 
-* A stored password is only ever sent to the server it was entered for:
-  changing the host or user name of IMAP or SMTP, or the host of the DAV
-  addresses, makes control refuse the change with
-  `password_for_new_server` until that password is entered again. A stolen
-  session cannot point an account at its own server and collect the
-  password. Ports and TLS modes may change freely.
+* A stored password (IMAP's, or SMTP's or DAV's own) is only used for a
+  server it was already used with, or typed in the same request
+  (`sealPasswords`). A server is host, port, TLS mode and user; for DAV the
+  calendar address, contacts address and DAV user. Changing one is refused
+  with `password_for_new_server` until that password is entered again; a
+  new pin of an unchanged server is not a change (the connection test's
+  "trust certificate"). Switching SMTP or DAV to "the same as IMAP" needs
+  the IMAP password typed again (`imap_password_again`) unless that kind
+  already used IMAP's password with an unchanged server: otherwise a
+  stolen session could point SMTP at its own server with a password of
+  its own, then switch it to IMAP's. The connection test with an account
+  id lays the request over the stored account and follows the same rule.
 * After an account is updated or deleted (also when its user is deleted),
   control calls the hooks registered with `OnAccountChanged`;
   `internal/bridge` drops the account's pooled IMAP connections and cached

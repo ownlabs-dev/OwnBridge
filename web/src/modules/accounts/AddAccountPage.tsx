@@ -258,6 +258,7 @@ function SpacesStep({ form, onChange, onBack }: { form: AccountForm; onChange: (
   const [chosen, setChosen] = useState<string[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const create = useMutation({ mutationFn: createAccount })
+  const [checking, setChecking] = useState(false)
   const offered = offeredSpaces(spaces.data ?? [])
   const picked = chosen ?? offered.filter((space) => space.kind === 'all').map((space) => space.id)
 
@@ -266,6 +267,14 @@ function SpacesStep({ form, onChange, onBack }: { form: AccountForm; onChange: (
     setFailure(null)
     try {
       const account = await create.mutateAsync({ ...toInput(form), sent_copy: 'auto', spaces: picked })
+      // Tested once more as stored, so its page shows the result instead of “not tested yet”. The account is
+      // saved either way; a failed test shows on its page.
+      setChecking(true)
+      try {
+        await testAccount({ id: account.id })
+      } catch {
+        // Its page says how the last test went, or that there was none.
+      }
       toast.success(t({ defaultMessage: '{name} was added.' }, { name: account.name }))
       navigate('accounts', account.id)
     } catch (caught) {
@@ -314,8 +323,8 @@ function SpacesStep({ form, onChange, onBack }: { form: AccountForm; onChange: (
       ) : null}
       <div className="form-actions">
         <Button onClick={onBack}>{t({ defaultMessage: 'Back' })}</Button>
-        <Button type="submit" data-variant="solid" disabled={create.isPending || spaces.status !== 'success'}>
-          {create.isPending ? t({ defaultMessage: 'Saving…' }) : t({ defaultMessage: 'Save account' })}
+        <Button type="submit" data-variant="solid" disabled={create.isPending || checking || spaces.status !== 'success'}>
+          {checking ? t({ defaultMessage: 'Checking the connection…' }) : create.isPending ? t({ defaultMessage: 'Saving…' }) : t({ defaultMessage: 'Save account' })}
         </Button>
       </div>
     </form>

@@ -63,7 +63,7 @@ func Create(ctx context.Context, a Account, calendarID string, in EventInput) (i
 	if err != nil {
 		return "", "", err
 	}
-	path, err := collection(s, calendarID)
+	path, err := collection(ctx, s, c, calendarID)
 	if err != nil {
 		return "", "", err
 	}
@@ -133,7 +133,7 @@ func Update(ctx context.Context, a Account, id, etag string, p EventPatch) (newE
 	if err != nil {
 		return "", err
 	}
-	oid, err := object(s, id)
+	oid, err := object(ctx, s, c, id)
 	if err != nil {
 		return "", err
 	}
@@ -161,26 +161,41 @@ func Update(ctx context.Context, a Account, id, etag string, p EventPatch) (newE
 }
 
 // Delete removes an event (the whole series). With an etag it is removed
-// only while it is unchanged.
+// only while it is unchanged. The object is read first and must be an
+// event; the delete is conditional on the etag read (never a blind
+// delete of whatever is at the address).
 func Delete(ctx context.Context, a Account, id, etag string) error {
 	s, c, err := open(ctx, a)
 	if err != nil {
 		return err
 	}
-	oid, err := object(s, id)
+	oid, err := object(ctx, s, c, id)
 	if err != nil {
 		return err
 	}
 	if !oid.Recurrence.IsZero() {
 		return davcore.Invalid("a single occurrence cannot be deleted; delete the whole series (use the id without the part after '#')")
 	}
-	opts := &webdav.RemoveAllOptions{}
 	if etag != "" {
 		if err := checkEtag(etag); err != nil {
 			return err
 		}
-		opts.IfMatch = webdav.ConditionalMatch(strconv.Quote(etag))
 	}
+	_, current, err := fetch(ctx, s, c, oid)
+	if err != nil {
+		return err
+	}
+	if etag != "" && current != "" && current != etag {
+		return ErrConflict
+	}
+	match := etag
+	if match == "" {
+		match = current
+	}
+	if match == "" {
+		return davcore.Invalid("the server names no version of this event, so it cannot be deleted safely")
+	}
+	opts := &webdav.RemoveAllOptions{IfMatch: webdav.ConditionalMatch(strconv.Quote(match))}
 	if err := c.RemoveAll(ctx, oid.Path(), opts); err != nil {
 		return s.Classify(err, true)
 	}

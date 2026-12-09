@@ -11,6 +11,9 @@
   "+B4+ge": {
     "defaultMessage": "Diese Wahl der Empfänger ist unbekannt."
   },
+  "+EmLfj": {
+    "defaultMessage": "Text von „{subject}“"
+  },
   "+eWvBB": {
     "defaultMessage": "Verschlüsselt nach dem Verbinden"
   },
@@ -103,6 +106,9 @@
   },
   "3kJE8G": {
     "defaultMessage": "Etwas ist schiefgegangen. Versuch es noch einmal."
+  },
+  "3mbzuY": {
+    "defaultMessage": "(ohne Namen)"
   },
   "3r8j8m": {
     "defaultMessage": "Weitere Adressen, von denen dieses Konto senden darf, etwa Aliase, die dein Anbieter eingerichtet hat. Programme können sie als Absender wählen."
@@ -260,6 +266,9 @@
   "BkIrZe": {
     "defaultMessage": "Der Server hat nicht wie ein Mail-, Kalender- oder Kontakteserver geantwortet. Prüf den Servernamen und den Port."
   },
+  "BrUXJR": {
+    "defaultMessage": "Um das Passwort des Posteingangsservers auch für {field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}} zu nutzen, gib es noch einmal ein."
+  },
   "C2CIgC": {
     "defaultMessage": "Senden"
   },
@@ -337,6 +346,9 @@
   "F6VBJ+": {
     "defaultMessage": "für {subject}",
     "description": "Follows the More button for screen readers"
+  },
+  "FIIMTs": {
+    "defaultMessage": "Angemeldet und {count, plural, one {# Adressbuch} other {# Adressbücher}} gefunden."
   },
   "FazwRl": {
     "defaultMessage": "Noch einmal versuchen"
@@ -532,6 +544,9 @@
   "Mk0Nql": {
     "defaultMessage": "Funktioniert nicht"
   },
+  "MkSUE7": {
+    "defaultMessage": "Blindkopie an"
+  },
   "MmxWV9": {
     "defaultMessage": "OwnBridge akzeptiert für diesen Server genau dieses Zertifikat und kein anderes. Teste danach noch einmal."
   },
@@ -582,6 +597,9 @@
   },
   "OipeEY": {
     "defaultMessage": "niemanden"
+  },
+  "P4+HTL": {
+    "defaultMessage": "Der Text ist länger; hier steht nur sein Anfang. Gesendet wird die ganze Nachricht."
   },
   "P8Usql": {
     "defaultMessage": "Der Server hat nicht rechtzeitig geantwortet."
@@ -685,6 +703,9 @@
   "SzBTkM": {
     "defaultMessage": "Kopfzeile mit dem Zugangsschlüssel"
   },
+  "T0KPFW": {
+    "defaultMessage": "Die anderen Empfänger sehen diese Adressen nicht."
+  },
   "T4VxQN": {
     "defaultMessage": "Wird geladen …"
   },
@@ -748,6 +769,9 @@
   },
   "VhAk6V": {
     "defaultMessage": "Unbekanntes Datum"
+  },
+  "Vlx13n": {
+    "defaultMessage": "Anhänge"
   },
   "W0Fae6": {
     "defaultMessage": "OwnBridge meldet sich einmal bei jedem Server an, um die Einstellungen und das Passwort zu prüfen. Dabei wird nichts geändert."
@@ -924,6 +948,9 @@
     "defaultMessage": "Löschen",
     "description": "Deletes an access key"
   },
+  "bwo3oB": {
+    "defaultMessage": "Die Verbindung wird geprüft …"
+  },
   "bwyCGh": {
     "defaultMessage": "Diese Anfrage kann nicht beantwortet werden"
   },
@@ -1071,6 +1098,9 @@
   },
   "h/TjLw": {
     "defaultMessage": "Posteingangsserver"
+  },
+  "h0NWyw": {
+    "defaultMessage": "(kein Text)"
   },
   "hTa51M": {
     "defaultMessage": "Die Adresse funktioniert für kein verbundenes Programm mehr. Die Konten bleiben."
@@ -1244,6 +1274,9 @@
   "mStaIi": {
     "defaultMessage": "Adresse für KI-Programme"
   },
+  "moB7q3": {
+    "defaultMessage": "{address} ist keine Adresse von {mailbox}. Es wurde nichts gesendet."
+  },
   "mt/u1h": {
     "defaultMessage": "OwnBridge ist schon eingerichtet. Melde dich an, um weiterzumachen."
   },
@@ -1255,6 +1288,9 @@
   },
   "n6TPPf": {
     "defaultMessage": "Der Mailserver hat die Nachricht nicht angenommen. Sie wartet weiter; versuch es später noch einmal."
+  },
+  "nEJBCr": {
+    "defaultMessage": "{mailbox} darf nur an erlaubte Empfänger senden, und diese gehören nicht dazu: {recipients}. Es wurde nichts gesendet."
   },
   "nFXP1b": {
     "defaultMessage": "Problem"
@@ -1392,6 +1428,9 @@
   "t8/QGS": {
     "defaultMessage": "Noch sind keine Programme verbunden"
   },
+  "tJ9tH5": {
+    "defaultMessage": "Das Programm, das diese Nachricht geschrieben hat, darf in diesem Bereich nicht mehr von {mailbox} senden. Die Nachricht wurde entfernt, gesendet wurde nichts."
+  },
   "tJhlC7": {
     "defaultMessage": "OwnBridge kennt diese Anfrage nicht. Lade die Seite neu."
   },
@@ -1442,6 +1481,9 @@
   },
   "vE5oZg": {
     "defaultMessage": "Absenderadressen"
+  },
+  "vIfAdS": {
+    "defaultMessage": "Angemeldet und {count, plural, one {# Kalender} other {# Kalender}} gefunden."
   },
   "vJoHU7": {
     "defaultMessage": "Die wartenden Nachrichten konnten nicht geladen werden"
@@ -1539,6 +1581,9 @@
   "yIVuw6": {
     "defaultMessage": "OwnBridge",
     "description": "The product name"
+  },
+  "yZ34uK": {
+    "defaultMessage": "Diese Nachricht hat auch eine gestaltete Fassung, die mitgesendet wird. Hier steht nur ihr reiner Text."
   },
   "yaK5+i": {
     "defaultMessage": "Noch nicht getestet"

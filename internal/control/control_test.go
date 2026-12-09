@@ -3,12 +3,14 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ownlabs-dev/ownbridge/internal/secrets"
+	"github.com/ownlabs-dev/ownbridge/internal/store"
 )
 
 func TestSetupAndUsers(t *testing.T) {
@@ -38,7 +40,8 @@ func TestSetupAndUsers(t *testing.T) {
 		t.Fatal("first user's all space is not \"all\"")
 	}
 
-	// Users made by the admin get all-<local part>, numbered when taken.
+	// Users made by the admin get "all-" and random letters, never their
+	// address.
 	bob, err := e.svc.CreateUser(ctx, ann, "bob@example.com", "long-enough-pw", false)
 	if err != nil {
 		t.Fatal(err)
@@ -57,12 +60,13 @@ func TestSetupAndUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	bobActor, _ := e.svc.SessionActor(ctx, bobSecret)
-	if got := e.allSpace(t, bobActor).Slug; got != "all-bob" {
-		t.Fatalf("bob's slug %q", got)
+	bobSlug := e.allSpace(t, bobActor).Slug
+	if !strings.HasPrefix(bobSlug, "all-") || strings.Contains(bobSlug, "bob") {
+		t.Fatalf("bob's slug %q", bobSlug)
 	}
 	_, b2Secret, _ := e.svc.SignIn(ctx, Credentials{Email: "bob@other.example", Password: "long-enough-pw", ClientIP: "192.0.2.2"})
 	b2Actor, _ := e.svc.SessionActor(ctx, b2Secret)
-	if got := e.allSpace(t, b2Actor).Slug; got != "all-bob-2" {
+	if got := e.allSpace(t, b2Actor).Slug; !strings.HasPrefix(got, "all-") || got == bobSlug {
 		t.Fatalf("second bob's slug %q", got)
 	}
 	_, _, err = e.svc.SignIn(ctx, Credentials{Email: "bob@example.com", Password: "wrong-password", ClientIP: "192.0.2.2"})
@@ -289,7 +293,7 @@ func TestSlugRules(t *testing.T) {
 	wantCode(t, e.svc.DeleteSpace(ctx, ann, all.ID), "space_not_deletable")
 	// An account space: shown with the account, /mcp/a/, accounts fixed.
 	acc := e.account(t, ann, "ann@work.example")
-	if acc.SpaceSlug != "ann-work-example" || acc.SpaceURL != "https://bridge.example.com/mcp/a/ann-work-example" {
+	if strings.Contains(acc.SpaceSlug, "ann") || acc.SpaceURL != "https://bridge.example.com/mcp/a/"+acc.SpaceSlug {
 		t.Fatalf("%+v", acc)
 	}
 	other := e.account(t, ann, "ann@home.example")
@@ -721,16 +725,15 @@ func TestPendingLifecycle(t *testing.T) {
 	bob := e.user(t, "bob@example.com", false)
 	acc := e.account(t, ann, "ann@work.example")
 	if _, err := e.svc.UpdateSpace(ctx, ann, acc.SpaceID, SpaceInput{Name: "w", Slug: acc.SpaceSlug,
-		Accounts: []SpaceAccount{{AccountID: acc.ID, Send: true, Confirm: true}}}); err != nil {
+		Accounts: []SpaceAccount{{AccountID: acc.ID, Send: true, Confirm: true, SendPolicy: PolicyAllowlist, AllowedRecipients: []string{"@partner.example"}}}}); err != nil {
 		t.Fatal(err)
 	}
 	na, _ := e.svc.CreateAccess(ctx, ann, acc.SpaceID, AccessInput{Name: "prog"})
 	access, _ := e.svc.ResolveToken(ctx, na.Token, "")
-	msg := []byte("Subject: Hello\r\n\r\nSecret mail body text\r\n")
+	msg := []byte("From: Ann <ann@work.example>\r\nTo: x@partner.example\r\nSubject: Hello\r\n\r\nSecret mail body text " + strings.Repeat("p", 400) + "\r\n")
 	queue := func() QueuedSend {
 		t.Helper()
-		q, err := e.svc.QueuePending(ctx, access, acc.ID, PendingMessage{From: "ann@work.example", Rcpt: []string{"x@partner.example"}, Message: msg,
-			Summary: PendingSummary{From: "ann@work.example", To: []string{"x@partner.example"}, Subject: "Hello", Preview: strings.Repeat("p", 400)}})
+		q, err := e.svc.QueuePending(ctx, access, acc.ID, PendingMessage{From: "ann@work.example", Rcpt: []string{"x@partner.example"}, Message: msg})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -747,7 +750,7 @@ func TestPendingLifecycle(t *testing.T) {
 	}
 	list, err := e.svc.PendingSends(ctx, ann)
 	if err != nil || len(list) != 1 || list[0].Subject != "Hello" || list[0].Account != "ann@work.example" ||
-		len([]rune(list[0].Preview)) != previewLen+1 || list[0].To[0] != "x@partner.example" {
+		!strings.Contains(list[0].Text, "Secret mail body text "+strings.Repeat("p", 400)) || list[0].To[0].Email != "x@partner.example" || list[0].From.Name != "Ann" {
 		t.Fatalf("%+v %v", list, err)
 	}
 	if l, _ := e.svc.PendingSends(ctx, bob); len(l) != 0 {
@@ -806,5 +809,277 @@ func TestPendingLifecycle(t *testing.T) {
 	b, _ := json.Marshal(acts)
 	if strings.Contains(string(b), "Hello") || strings.Contains(string(b), "Secret mail") {
 		t.Fatalf("mail content in the activity log: %s", b)
+	}
+}
+
+// A stored password goes only to a server it was already used with: the
+// two-step attack (point SMTP at another server with a new password, then
+// switch it to "the same as IMAP") must not hand IMAP's password to that
+// server, and neither may DAV or a connection test.
+func TestPasswordStaysWithItsServer(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	ann := e.user(t, "ann@example.com", false)
+	acc := e.account(t, ann, "ann@work.example")
+	update := func(change func(in *AccountInput)) error {
+		t.Helper()
+		in, err := e.svc.AccountInput(ctx, ann, acc.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		change(&in)
+		_, err = e.svc.UpdateAccount(ctx, ann, acc.ID, in)
+		return err
+	}
+	smtpCreds := func() Creds {
+		t.Helper()
+		c, err := e.svc.AccountCreds(ctx, acc.ID, secrets.KindSMTP)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	// Step 1: SMTP at the attacker's server with a password typed for it.
+	if err := update(func(in *AccountInput) {
+		in.SMTP.Host = "evil.example.net"
+		in.Passwords.SMTP = strPtr("attacker-typed")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Step 2: "the same as IMAP" would send IMAP's password there.
+	err := update(func(in *AccountInput) { in.Passwords.SMTP = strPtr("") })
+	wantCode(t, err, "imap_password_again")
+	if c := smtpCreds(); c.Password == testPassword {
+		t.Fatal("IMAP password handed to the new SMTP server")
+	}
+	// The connection test lays the same request over the account: refused too.
+	tin, _ := e.svc.AccountInput(ctx, ann, acc.ID)
+	tin.Passwords.SMTP = strPtr("")
+	_, err = e.svc.TestAccount(ctx, ann, TestAccountInput{ID: acc.ID, AccountInput: tin})
+	wantCode(t, err, "imap_password_again")
+	for _, tr := range e.remote.tests {
+		if tr.SMTP.Host == "evil.example.net" && tr.SMTP.Password == testPassword {
+			t.Fatal("connection test sent IMAP's password to the new server")
+		}
+	}
+	// Typing the IMAP password again is the person's decision.
+	if err := update(func(in *AccountInput) {
+		in.Passwords.SMTP = strPtr("")
+		in.Passwords.IMAP = strPtr(testPassword)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c := smtpCreds(); c.Password != testPassword || c.Host != "evil.example.net" {
+		t.Fatalf("%+v", c)
+	}
+
+	// Port and TLS mode are part of the server: changing them needs the
+	// password, a new pin of the same server does not.
+	for name, change := range map[string]func(in *AccountInput){
+		"imap port": func(in *AccountInput) { in.IMAP.Port = 143; in.IMAP.TLS = "starttls" },
+		"imap tls":  func(in *AccountInput) { in.IMAP.TLS = "starttls" },
+		"smtp port": func(in *AccountInput) { in.SMTP.Port = 2525 },
+		"smtp tls":  func(in *AccountInput) { in.SMTP.Port = 587; in.SMTP.TLS = "starttls" },
+		"smtp user": func(in *AccountInput) { in.SMTP.User = "other@work.example" },
+		"imap pin and port": func(in *AccountInput) {
+			in.IMAP.Port = 994
+			in.Pins.IMAP = strings.Repeat("ab", 32)
+		},
+	} {
+		err := update(change)
+		if CodeOf(err) != "password_for_new_server" {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if err := update(func(in *AccountInput) {
+		in.Pins.IMAP = strings.Repeat("cd", 32)
+		in.Pins.SMTP = strings.Repeat("ef", 32)
+	}); err != nil {
+		t.Fatalf("trusting a certificate of the same server: %v", err)
+	}
+
+	// DAV: the same rule for calendar and contact addresses and their user.
+	if err := update(func(in *AccountInput) {
+		in.DAV.CalendarURL = "https://dav.example.com/cal/"
+		in.Passwords.IMAP = strPtr(testPassword)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(in *AccountInput){
+		"contacts added": func(in *AccountInput) { in.DAV.ContactsURL = "https://dav.example.com/card/" },
+		"calendar moved": func(in *AccountInput) { in.DAV.CalendarURL = "https://dav.example.com/other/" },
+		"dav user":       func(in *AccountInput) { in.DAV.User = "someone" },
+	} {
+		if err := update(change); CodeOf(err) != "password_for_new_server" {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	// DAV with its own password at another server, then "the same as IMAP".
+	if err := update(func(in *AccountInput) {
+		in.DAV.CalendarURL = "https://evil.example.net/cal/"
+		in.Passwords.DAV = strPtr("attacker-typed")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err = update(func(in *AccountInput) { in.Passwords.DAV = strPtr("") })
+	wantCode(t, err, "imap_password_again")
+	if d, _ := e.svc.AccountDAVCreds(ctx, acc.ID); d.Password == testPassword {
+		t.Fatal("IMAP password handed to the new DAV server")
+	}
+	// Unchanged settings keep working without passwords.
+	if err := update(func(in *AccountInput) { in.Name = "Renamed" }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Sending a queued message checks the space's rights as they are then:
+// the access, the account's place in the space, the right to send, the
+// sender and every recipient. Messages go with their access or when the
+// account leaves the space, and give back their send marks.
+func TestSendPendingRechecks(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	ann := e.user(t, "ann@example.com", false)
+	in := accountInput("ann@work.example")
+	in.Identities = []Identity{{Address: "sales@work.example"}}
+	accV, err := e.svc.CreateAccount(ctx, ann, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rights := SpaceAccount{AccountID: accV.ID, Send: true, Confirm: true, SendPolicy: PolicyAllowlist, AllowedRecipients: []string{"@partner.example"}}
+	sp, err := e.svc.CreateSpace(ctx, ann, SpaceInput{Name: "Careful", Accounts: []SpaceAccount{rights}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setRights := func(r SpaceAccount) {
+		t.Helper()
+		si, err := e.svc.SpaceInput(ctx, ann, sp.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		si.Accounts = []SpaceAccount{r}
+		if _, err := e.svc.UpdateSpace(ctx, ann, sp.ID, si); err != nil {
+			t.Fatal(err)
+		}
+	}
+	na, _ := e.svc.CreateAccess(ctx, ann, sp.ID, AccessInput{Name: "prog"})
+	access, err := e.svc.ResolveToken(ctx, na.Token, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := []byte("From: sales@work.example\r\nTo: x@partner.example\r\nSubject: Offer\r\n\r\nHello\r\n")
+	q, err := e.svc.QueuePending(ctx, access, accV.ID, PendingMessage{From: "sales@work.example", Rcpt: []string{"x@partner.example"}, Message: msg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting := func() int {
+		t.Helper()
+		l, err := e.svc.PendingSends(ctx, ann)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(l)
+	}
+
+	// Sending taken away.
+	r := rights
+	r.Send, r.Confirm = false, false
+	setRights(r)
+	wantCode(t, e.svc.SendPending(ctx, ann, q.ID), "right_missing")
+	// The recipient is no longer on the allowlist.
+	r = rights
+	r.AllowedRecipients = []string{"@other.example"}
+	setRights(r)
+	wantCode(t, e.svc.SendPending(ctx, ann, q.ID), "recipients_not_allowed")
+	// The sender is no longer an address of the account.
+	setRights(rights)
+	ai, _ := e.svc.AccountInput(ctx, ann, accV.ID)
+	ai.Identities = []Identity{}
+	if _, err := e.svc.UpdateAccount(ctx, ann, accV.ID, ai); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, e.svc.SendPending(ctx, ann, q.ID), "sender_not_allowed")
+	if len(e.sender.sent) != 0 || waiting() != 1 {
+		t.Fatalf("sent %d, waiting %d", len(e.sender.sent), waiting())
+	}
+	ai.Identities = []Identity{{Address: "sales@work.example"}}
+	if _, err := e.svc.UpdateAccount(ctx, ann, accV.ID, ai); err != nil {
+		t.Fatal(err)
+	}
+	// A row whose access is gone (as an older version could leave one) is
+	// refused and removed.
+	rows, _ := e.st.PendingOfUser(ctx, ann.UserID, e.clock())
+	orphan := rows[0]
+	orphan.ID, orphan.AccessID = store.NewID(), "no-such-access"
+	ub, _ := e.svc.userBox(ctx, ann.UserID)
+	env, _ := json.Marshal(sealedEnvelope{From: "sales@work.example", Rcpt: []string{"x@partner.example"}, Message: msg})
+	orphan.Sealed, _ = ub.SealPending(orphan.ID, env)
+	orphan.Summary = nil
+	if _, err := e.st.CreatePending(ctx, orphan); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, e.svc.SendPending(ctx, ann, orphan.ID), "pending_not_allowed_any_more")
+	wantCode(t, e.svc.SendPending(ctx, ann, orphan.ID), "pending_not_found")
+	// With the rights back it goes out.
+	if err := e.svc.SendPending(ctx, ann, q.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.sender.sent) != 1 {
+		t.Fatal("not sent")
+	}
+
+	// Deleting the access drops what it queued.
+	if _, err := e.svc.QueuePending(ctx, access, accV.ID, PendingMessage{From: "ann@work.example", Rcpt: []string{"x@partner.example"}, Message: msg}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.DeleteAccess(ctx, ann, access.AccessID); err != nil {
+		t.Fatal(err)
+	}
+	if n := waiting(); n != 0 {
+		t.Fatalf("%d messages of a deleted access still wait", n)
+	}
+	// The account leaving the space drops what waits there.
+	na2, _ := e.svc.CreateAccess(ctx, ann, sp.ID, AccessInput{Name: "prog2"})
+	access2, _ := e.svc.ResolveToken(ctx, na2.Token, "")
+	if _, err := e.svc.QueuePending(ctx, access2, accV.ID, PendingMessage{From: "ann@work.example", Rcpt: []string{"x@partner.example"}, Message: msg}); err != nil {
+		t.Fatal(err)
+	}
+	other := e.account(t, ann, "ann@home.example")
+	setRights(SpaceAccount{AccountID: other.ID, SendPolicy: PolicyAllowlist})
+	if n := waiting(); n != 0 {
+		t.Fatalf("%d messages of an account that left the space still wait", n)
+	}
+
+	// Send marks: a queued message counts at once and gives them back
+	// when it is discarded, or dropped with its access.
+	anyone := rights
+	anyone.SendPolicy = PolicyAnyone
+	setRights(anyone)
+	na3, _ := e.svc.CreateAccess(ctx, ann, sp.ID, AccessInput{Name: "prog3"})
+	access3, _ := e.svc.ResolveToken(ctx, na3.Token, "")
+	var rcpt []string
+	for i := range 60 {
+		rcpt = append(rcpt, fmt.Sprintf("r%d@far.example", i))
+	}
+	q3, err := e.svc.QueuePending(ctx, access3, accV.ID, PendingMessage{From: "ann@work.example", Rcpt: rcpt, Message: msg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.svc.QueuePending(ctx, access3, accV.ID, PendingMessage{From: "ann@work.example", Rcpt: rcpt, Message: msg})
+	wantCode(t, err, "send_cap_reached")
+	if err := e.svc.DiscardPending(ctx, ann, q3.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.QueuePending(ctx, access3, accV.ID, PendingMessage{From: "ann@work.example", Rcpt: rcpt, Message: msg}); err != nil {
+		t.Fatalf("marks of a discarded message not given back: %v", err)
+	}
+	if err := e.svc.DeleteAccess(ctx, ann, access3.AccessID); err != nil {
+		t.Fatal(err)
+	}
+	na4, _ := e.svc.CreateAccess(ctx, ann, sp.ID, AccessInput{Name: "prog4"})
+	access4, _ := e.svc.ResolveToken(ctx, na4.Token, "")
+	if _, err := e.svc.QueuePending(ctx, access4, accV.ID, PendingMessage{From: "ann@work.example", Rcpt: rcpt, Message: msg}); err != nil {
+		t.Fatalf("marks of a dropped message not given back: %v", err)
 	}
 }

@@ -4,7 +4,7 @@ import { t } from '../../shared/i18n/index.ts'
 import { checkText } from '../../shared/servertexts/index.ts'
 import { CheckboxChoice, StatusBadge } from '../../shared/ui/index.ts'
 import { formatFingerprint, needsTrust, pinOf, testParts } from './accountForm.ts'
-import { partText } from './words.ts'
+import { foundText, partText } from './words.ts'
 
 type Props = {
   results: TestResults
@@ -32,7 +32,7 @@ export function TestResultsList({ results, hosts, pins, onTrust }: Props) {
               <p className="record-note muted record-email">{hosts[part]}</p>
               {result.ok ? (
                 result.folders !== undefined ? (
-                  <p className="record-note">{t({ defaultMessage: 'Signed in and found {count, plural, one {# folder} other {# folders}}.' }, { count: result.folders })}</p>
+                  <p className="record-note">{foundText(part, result.folders)}</p>
                 ) : (
                   <p className="record-note">{t({ defaultMessage: 'Signed in.' })}</p>
                 )

@@ -120,7 +120,7 @@ account it touches.
 Names, inputs, outputs and meanings are those of OwnMail's mailbox MCP
 (see [Compatibility with OwnMail](#compatibility-with-ownmail) for the
 exact differences), so prompts and agents written for OwnMail work here
-and the other way round. Every tool that returns mail answers with the
+and the other way round. Every tool that returns mail or folder names answers with the
 whole result as JSON inside one fence marking it as data for the model;
 the structured content carries the same answer unfenced.
 
@@ -177,11 +177,15 @@ Before a message goes out:
    beyond it is refused; nothing is sent. The count is given back when the
    message could not be sent.
 3. With **confirm**, the message is stored sealed and waits for the person
-   (`pending: true`). It counts against the cap when it is queued and keeps
-   that count while it waits, when it is discarded and when it expires
-   (after 24 hours); sending it later from the web interface does not count
-   it again. When the person sends it, it goes out as queued: the policy
-   and the cap are not checked a second time.
+   (`pending: true`), who sees it as it would be sent (every recipient,
+   Bcc included, the text, attachments). It counts against the cap when it
+   is queued; discarding it gives the count back, and when it expires
+   (after 24 hours) the count ends with it. When the person sends it,
+   OwnBridge checks the space's rights as they are then: the access that
+   queued it must still exist and be allowed to send from the account, the
+   sender must still be one of its addresses and every recipient must
+   still pass the policy (recipients newly outside the allowlist count
+   against the cap). Deleting the access removes what it queued.
 4. Otherwise the message goes out over the account's SMTP submission
    server at once.
 
@@ -298,7 +302,8 @@ like `update_event` when the contact changed since it was read.
 | one search | reads at most 256 MB and runs at most 10 s, then answers with `next_cursor` |
 | message text | 200 KB |
 | attachment | 10 MB (read or sent, all attachments of one message together) |
-| request body | 32 MB |
+| request body | 32 MB, read only after the token was checked |
+| requests in flight | 64 on the MCP endpoints, 8 per client address |
 | requests | 600 per access and 1200 per account in 5 minutes |
 | at the same time | 4 tool calls per account |
 | sending | 100 recipients not on the allowlist per account in a rolling 24 hours |

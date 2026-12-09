@@ -103,9 +103,16 @@ Sending has a **send policy**: `allowlist` (only to addresses/domains in
 message into a queue in the web interface where a person sends or discards
 it (expires after 24 hours). Recipients not on the allowlist count against a
 cap of 100 per account in a rolling 24 hours (as OwnMail). A queued message
-counts when it is queued and keeps its count when it is discarded or
-expires; sending it from the queue neither counts it again nor checks the
-policy again (it was checked when queued).
+counts when it is queued; discarding it (or its removal with its access or
+when its account leaves the space) gives the count back, and when it
+expires the count leaves the 24-hour window with it. Sending it from the
+queue checks the space's rights as they are then: the access that queued
+it, the space and the account's place in it must still exist (else the
+message is removed), and the access must still be allowed to send from the
+account, the sender must still be one of its addresses and every recipient
+must still pass the policy; recipients newly outside the allowlist count
+against the cap. A refused message keeps waiting. Deleting an access, or
+taking an account out of a space, removes the messages they queued there.
 
 Calendar: `none`, `read`, `write`. Contacts: `none`, `read`, `write`.
 
@@ -219,8 +226,9 @@ allowedRecipientRow ID, SpaceAccountID(ref space_accounts cascade index), Patter
 accessRow          ID, UserID(ref users cascade index), SpaceID(ref spaces cascade index), Name, Kind ("token"|"oauth"),
                    TokenHash(unique when token; "" for oauth), OAuthClientID, OAuthGrantID,
                    ReadOnly bool, NoSend bool (narrowing), CreatedAt, LastUsedAt(*), ExpiresAt(*)
-pendingSendRow     ID, UserID, SpaceID, AccountID, AccessID, CreatedAt, ExpiresAt,
-                   Sealed (envelope + message, sealed), Summary (sealed JSON: from, to, subject, first lines)
+pendingSendRow     ID, UserID, SpaceID, AccountID, AccessID(index), CreatedAt, ExpiresAt,
+                   Sealed (envelope + message, sealed), Summary (sealed JSON read from the message: from, to/cc/bcc,
+                   subject, text up to 20 KB, has_html, attachments; "v": 2), Marks (send marks counted at CreatedAt)
 sendMarkRow        ID, AccountID(index), At  (recipients not on the allowlist, rolling 24 h)
 activityRow        ID, Seq(unique), At, UserID, Actor, Action, Target, Detail  (never secrets, never mail content)
 settingRow         ID, Value
@@ -243,11 +251,16 @@ settingRow         ID, Value
   another row does not open.
 - Passwords are opened only to sign in to the remote server and are never
   returned by the API (it says whether one is set).
-- A stored password is never sent to another server than the one it was
-  entered for: changing the host or user name of IMAP or SMTP, or the host
-  of the DAV addresses, needs that password entered again
-  (`password_for_new_server`), so a stolen session cannot point an account
-  at its own server to collect the password.
+- A stored password (IMAP's, or SMTP's or DAV's own) is only used for a
+  server it was already used with, or typed in the same request. A server
+  is host, port, TLS mode and user (DAV: calendar address, contacts
+  address and user); changing any of them needs that password again
+  (`password_for_new_server`), a new pin of an unchanged server does not.
+  Switching SMTP or DAV to "the same as IMAP" needs the IMAP password typed
+  again (`imap_password_again`) unless that kind already used it with an
+  unchanged server. The connection test with a stored account follows the
+  same rule. So a stolen session cannot point an account at its own
+  server, in one request or several, to collect a password.
 - Errors from remote servers go through `remote.Clean` (removes password and
   user name, cuts to 300 bytes, printable only); MCP tools return fixed
   sentences; only the connection test in the web interface shows the cleaned
@@ -274,9 +287,11 @@ settingRow         ID, Value
 
 1000 ids per call; 50 results per page; one search reads at most 256 MB and
 runs at most 10 s, then returns `next_cursor`; 200 KB message text; 10 MB
-attachment; 32 MB request body on MCP, 1 MB on the API; no JSON-RPC batches;
-600 requests per access and 1200 per account in 5 minutes, 4 concurrent tool
-calls per account (`429` with `Retry-After`).
+attachment; 32 MB request body on MCP (read only after the token was
+checked), 1 MB on the API; no JSON-RPC batches; 64 MCP requests in flight
+at once, 8 per client address (counted before authentication); 600 requests
+per access and 1200 per account in 5 minutes, 4 concurrent tool calls per
+account (`429` with `Retry-After`).
 
 ## Web API (`internal/api`)
 
@@ -336,8 +351,12 @@ GET    /api/spaces/{id}/accesses          [{id, space_id, name, kind, read_only,
 POST   /api/spaces/{id}/accesses          {name, read_only, no_send, expires_in_days?} → 201 {access, token} (token only here)
 DELETE /api/accesses/{id} → 204
 
-GET    /api/pending                       [{id, space_id, space, account_id, account, from, to[], cc[], subject, preview,
-                                            created_at, expires_at}]   (space: its name; account: its address)
+GET    /api/pending                       [{id, space_id, space, account_id, account, from, to[], cc[], bcc[], subject,
+                                            text, text_cut, has_html, attachments[], unreadable?, created_at, expires_at}]
+                                            (space: its name; account: its address; from and each recipient {name, email},
+                                            every envelope recipient once in to, cc or bcc; text up to 20 KB, text_cut when
+                                            there is more; attachments [{name, size}], a forwarded message among them; all
+                                            read from the message as it would be sent)
 POST   /api/pending/{id}/send ; POST /api/pending/{id}/discard → 204
 
 GET    /api/activity?limit=               [{id, at, actor, action, target, detail}] newest first (limit ≤ 500, default 100)

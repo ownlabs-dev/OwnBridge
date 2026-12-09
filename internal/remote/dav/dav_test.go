@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/emersion/go-ical"
@@ -236,5 +237,105 @@ func TestHTTPStatus(t *testing.T) {
 	}
 	if HTTPStatus(errors.New("x")) != 0 {
 		t.Fatal("status of a plain error")
+	}
+}
+
+// credentialSink is a second server with the same certificate (so the
+// pin matches) that records every request carrying credentials.
+func credentialSink(t *testing.T, cert remotetest.Cert) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var got atomic.Int32
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			got.Add(1)
+		}
+		http.Error(w, "no", http.StatusUnauthorized)
+	}))
+	s.TLS = cert.ServerTLS()
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.StartTLS()
+	t.Cleanup(s.Close)
+	return s, &got
+}
+
+func multistatus(href, prop string) string {
+	return `<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="urn:ietf:params:xml:ns:carddav">` +
+		`<d:response><d:href>` + href + `</d:href><d:propstat><d:prop>` + prop + `</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`
+}
+
+// A home set naming another host (an href whose path starts with "//")
+// must not get the credentials: the test and Home refuse it.
+func TestHomeSetOnOtherHostGetsNoCredentials(t *testing.T) {
+	cert := remotetest.SelfSigned(t)
+	sink, got := credentialSink(t, cert)
+	other := strings.TrimPrefix(sink.URL, "https://")
+	main := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, p, ok := r.BasicAuth(); !ok || u != testUser || p != testPass {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusMultiStatus)
+		switch b := string(body); {
+		case strings.Contains(b, "current-user-principal"):
+			io.WriteString(w, multistatus(r.URL.Path, `<d:current-user-principal><d:href>/p/</d:href></d:current-user-principal>`))
+		case strings.Contains(b, "calendar-home-set"):
+			io.WriteString(w, multistatus(r.URL.Path, `<c:calendar-home-set><d:href>/%2F`+other+`/cal/</d:href></c:calendar-home-set>`))
+		case strings.Contains(b, "addressbook-home-set"):
+			io.WriteString(w, multistatus(r.URL.Path, `<a:addressbook-home-set><d:href>/%2F`+other+`/card/</d:href></a:addressbook-home-set>`))
+		default: // a listing without calendars or address books
+			io.WriteString(w, multistatus(r.URL.Path, `<d:resourcetype><d:collection/></d:resourcetype>`))
+		}
+	}))
+	main.TLS = cert.ServerTLS()
+	main.Config.ErrorLog = log.New(io.Discard, "", 0)
+	main.StartTLS()
+	t.Cleanup(main.Close)
+
+	g := remotetest.Guard()
+	r := TestCalDAV(context.Background(), g, main.URL+"/dav/", testUser, testPass, cert.Fingerprint)
+	if r.OK || r.Code != remote.CodeProtocol || !strings.Contains(r.Detail, "calendar server points to another host") {
+		t.Fatalf("caldav = %+v", r)
+	}
+	r = TestCardDAV(context.Background(), g, main.URL+"/dav/", testUser, testPass, cert.Fingerprint)
+	if r.OK || r.Code != remote.CodeProtocol || !strings.Contains(r.Detail, "points to another host") {
+		t.Fatalf("carddav = %+v", r)
+	}
+	a := Account{Guard: g, Username: testUser, Password: testPass, Pin: cert.Fingerprint}
+	if h, err := Home(context.Background(), a, main.URL+"/dav/", "caldav"); err == nil || remote.Code(err) != remote.CodeProtocol {
+		t.Fatalf("home = %q, %v", h, err)
+	}
+	if _, _, err := Discover(context.Background(), g, main.URL+"/dav/", testUser, testPass, cert.Fingerprint); err == nil {
+		t.Fatal("discover found a home on another host")
+	}
+	if n := got.Load(); n != 0 {
+		t.Fatalf("%d requests with credentials went to the other host", n)
+	}
+}
+
+// A /.well-known redirect to another host ends discovery with a clear
+// refusal; the credentials never go there.
+func TestDiscoverRedirectToOtherHost(t *testing.T) {
+	cert := remotetest.SelfSigned(t)
+	sink, got := credentialSink(t, cert)
+	main := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/.well-known/") {
+			http.Redirect(w, r, sink.URL+"/dav/", http.StatusMovedPermanently)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	main.TLS = cert.ServerTLS()
+	main.Config.ErrorLog = log.New(io.Discard, "", 0)
+	main.StartTLS()
+	t.Cleanup(main.Close)
+
+	_, _, err := Discover(context.Background(), remotetest.Guard(), main.URL, testUser, testPass, cert.Fingerprint)
+	if remote.Code(err) != remote.CodeProtocol || !strings.Contains(err.Error(), "points to another host") {
+		t.Fatalf("err = %v", err)
+	}
+	if n := got.Load(); n != 0 {
+		t.Fatalf("%d requests with credentials went to the other host", n)
 	}
 }
