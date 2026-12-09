@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\uf1a0")
+string("\xef")
+string("0")
