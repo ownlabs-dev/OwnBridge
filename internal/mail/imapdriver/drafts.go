@@ -1,75 +1,24 @@
-package mail
+package imapdriver
 
 import (
 	"bytes"
 	"context"
 	"errors"
-	"strings"
 
 	goimap "github.com/emersion/go-imap/v2"
 
 	"github.com/ownlabs-dev/ownbridge/internal/compose"
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mail/mailid"
 	"github.com/ownlabs-dev/ownbridge/internal/msgtext"
 )
-
-// DraftKept: SaveDraft stored the new draft (its id is returned with this
-// error) but could not remove the one it replaces.
-type DraftKept struct {
-	Old string
-	Err error
-}
-
-func (e *DraftKept) Error() string {
-	return "the draft was saved, but the earlier draft could not be removed; delete it with delete_draft"
-}
-
-func (e *DraftKept) Unwrap() error { return e.Err }
-
-// sender checks a sender address: the account's address or one of its
-// identities. It returns the address and the name to show with it (the
-// one given, else the account's or identity's).
-func (a *Account) sender(from string) (addr, name string, err error) {
-	if strings.TrimSpace(from) == "" {
-		from = a.Address
-	}
-	p, err := compose.ParseAddress(from)
-	if err != nil {
-		return "", "", invalid("the sender address is not valid")
-	}
-	addr = strings.ToLower(p.Address)
-	name = p.Name
-	if addr == compose.NormalizeAddress(a.Address) {
-		if name == "" {
-			name = a.DisplayName
-		}
-		return addr, name, nil
-	}
-	for _, id := range a.Identities {
-		ip, err := compose.ParseAddress(id)
-		if err != nil || strings.ToLower(ip.Address) != addr {
-			continue
-		}
-		if name == "" {
-			name = ip.Name
-		}
-		return addr, name, nil
-	}
-	return "", "", invalid("%s is not an address of this account; use its address or one of its sender addresses", addr)
-}
-
-// self are the account's own addresses (left out of reply-all).
-func (a *Account) self() []string { return append([]string{a.Address}, a.Identities...) }
-
-// domainOf is the part after the last "@".
-func domainOf(addr string) string { return addr[strings.LastIndexByte(addr, '@')+1:] }
 
 // appendMsg stores msg in folder f with flags and returns its id: from
 // APPENDUID (UIDPLUS), else by searching its Message-ID ("" when it
 // cannot be found again).
 func (x *session) appendMsg(f folderInfo, msg []byte, flags []goimap.Flag, messageID string) (string, error) {
 	if limit, ok := x.conn.Caps().AppendLimit(); ok && limit != nil && *limit > 0 && uint64(len(msg)) > uint64(*limit) {
-		return "", ErrTooLarge
+		return "", mail.ErrTooLarge
 	}
 	x.conn.AllowControl()
 	cmd := x.c.Append(f.server, int64(len(msg)), &goimap.AppendOptions{Flags: flags, Time: x.s.now()})
@@ -85,7 +34,7 @@ func (x *session) appendMsg(f folderInfo, msg []byte, flags []goimap.Flag, messa
 		return "", x.fail(err)
 	}
 	if data.UID != 0 && data.UIDValidity != 0 {
-		return mailid.Format(mailid.ID{Account: x.a.accountAddr(), Folder: f.server, UIDValidity: data.UIDValidity, UID: uint32(data.UID)}), nil
+		return mailid.Format(mailid.ID{Account: x.a.Addr(), Folder: f.server, UIDValidity: data.UIDValidity, UID: uint32(data.UID)}), nil
 	}
 	// No APPENDUID: look for the message by its (random) Message-ID.
 	x.selected = "" // see the new message
@@ -100,7 +49,7 @@ func (x *session) appendMsg(f folderInfo, msg []byte, flags []goimap.Flag, messa
 	if err != nil || len(uids) == 0 {
 		return "", err
 	}
-	return mailid.Format(mailid.ID{Account: x.a.accountAddr(), Folder: f.server, UIDValidity: uv, UID: uids[0]}), nil
+	return mailid.Format(mailid.ID{Account: x.a.Addr(), Folder: f.server, UIDValidity: uv, UID: uids[0]}), nil
 }
 
 // SaveDraft stores a draft in the account's drafts folder (\Draft \Seen)
@@ -108,14 +57,14 @@ func (x *session) appendMsg(f folderInfo, msg []byte, flags []goimap.Flag, messa
 // folder) that one is removed once the new one is stored; if only that
 // removal fails, the new id comes with a *DraftKept error. The id is ""
 // when the server neither tells it nor lets the draft be found again.
-func (s *Service) SaveDraft(ctx context.Context, a *Account, d compose.Draft, replaceID string) (string, error) {
+func (s *Service) SaveDraft(ctx context.Context, a *mail.Account, d compose.Draft, replaceID string) (string, error) {
 	var newID string
 	err := s.with(ctx, a, func(x *session) error {
 		fl, err := x.list(ctx)
 		if err != nil {
 			return err
 		}
-		drafts, ok := fl.role(RoleDrafts)
+		drafts, ok := fl.role(mail.RoleDrafts)
 		if !ok {
 			return invalid("the account has no drafts folder")
 		}
@@ -123,38 +72,38 @@ func (s *Service) SaveDraft(ctx context.Context, a *Account, d compose.Draft, re
 		if replaceID != "" {
 			id, err := mailid.Parse(replaceID)
 			if err != nil {
-				return &InvalidError{Msg: err.Error()}
+				return &mail.InvalidError{Msg: err.Error()}
 			}
-			if id.Account != a.accountAddr() || id.Folder != drafts.server {
+			if id.Account != a.Addr() || id.Folder != drafts.server {
 				return invalid("draft_id must be a draft in the drafts folder of the same account")
 			}
 			old = id
 		}
-		from, name, err := a.sender(d.From)
+		from, name, err := a.Sender(d.From)
 		if err != nil {
 			return err
 		}
 		d.From = from
 		msg, _, mid, err := compose.Build(d, nil, compose.Options{
-			MessageIDDomain: domainOf(from), Date: s.now(), KeepBcc: true, DraftFlag: true, FromName: name,
+			MessageIDDomain: mail.DomainOf(from), Date: s.now(), KeepBcc: true, DraftFlag: true, FromName: name,
 		})
 		if err != nil {
-			return composeErr(err)
+			return mail.ComposeErr(err)
 		}
 		newID, err = x.appendMsg(drafts, msg, []goimap.Flag{goimap.FlagDraft, goimap.FlagSeen}, mid)
 		if err != nil {
 			return err
 		}
 		if replaceID != "" {
-			if err := x.removeOne(drafts, old); err != nil && !errors.Is(err, ErrNotFound) {
+			if err := x.removeOne(drafts, old); err != nil && !errors.Is(err, mail.ErrNotFound) {
 				// The new draft is stored: say so rather than fail, or the
 				// caller would save it again.
-				return &DraftKept{Old: replaceID, Err: err}
+				return &mail.DraftKept{Old: replaceID, Err: err}
 			}
 		}
 		return nil
 	})
-	var kept *DraftKept
+	var kept *mail.DraftKept
 	if errors.As(err, &kept) {
 		return newID, err
 	}
@@ -173,20 +122,20 @@ func (x *session) removeOne(f folderInfo, id mailid.ID) error {
 		return err
 	}
 	if len(existing) == 0 {
-		return ErrNotFound
+		return mail.ErrNotFound
 	}
 	return x.expunge(existing, nil)
 }
 
 // DeleteDraft deletes a draft (a message in the drafts folder) for good.
 // Without UIDPLUS it is only marked deleted.
-func (s *Service) DeleteDraft(ctx context.Context, a *Account, id string) error {
+func (s *Service) DeleteDraft(ctx context.Context, a *mail.Account, id string) error {
 	return s.with(ctx, a, func(x *session) error {
 		mid, f, err := x.locate(ctx, id)
 		if err != nil {
 			return err
 		}
-		if f.role != RoleDrafts {
+		if f.role != mail.RoleDrafts {
 			return invalid("this message is not in the drafts folder; use delete_messages")
 		}
 		return x.removeOne(f, mid)
@@ -195,7 +144,7 @@ func (s *Service) DeleteDraft(ctx context.Context, a *Account, id string) error 
 
 // DraftContent reads a draft back for sending it: its recipients,
 // subject, text and attachments (the HTML version is not kept).
-func (s *Service) DraftContent(ctx context.Context, a *Account, id string) (compose.Draft, []compose.OutAttachment, error) {
+func (s *Service) DraftContent(ctx context.Context, a *mail.Account, id string) (compose.Draft, []compose.OutAttachment, error) {
 	var d compose.Draft
 	var atts []compose.OutAttachment
 	err := s.with(ctx, a, func(x *session) error {
@@ -203,7 +152,7 @@ func (s *Service) DraftContent(ctx context.Context, a *Account, id string) (comp
 		if err != nil {
 			return err
 		}
-		if f.role != RoleDrafts {
+		if f.role != mail.RoleDrafts {
 			return invalid("draft_id must name a message in the drafts folder")
 		}
 		m, err := x.one(mid)
@@ -211,7 +160,7 @@ func (s *Service) DraftContent(ctx context.Context, a *Account, id string) (comp
 			return err
 		}
 		raw, err := x.fetchRaw(mid.UID, m.size, msgtext.MaxScanBytes)
-		if errors.Is(err, ErrTooLarge) {
+		if errors.Is(err, mail.ErrTooLarge) {
 			return invalid("the draft is too large to be sent from here")
 		} else if err != nil {
 			return err
@@ -220,7 +169,7 @@ func (s *Service) DraftContent(ctx context.Context, a *Account, id string) (comp
 		if err != nil {
 			return invalid("the draft could not be read")
 		}
-		list := func(as []Address) []string {
+		list := func(as []mail.Address) []string {
 			var out []string
 			for _, a := range as {
 				if a.Email == "" {
@@ -257,7 +206,7 @@ func (s *Service) DraftContent(ctx context.Context, a *Account, id string) (comp
 }
 
 // formatAddress is "Name <addr>" (the name quoted where needed) or addr.
-func formatAddress(a Address) string {
+func formatAddress(a mail.Address) string {
 	if a.Name == "" {
 		return a.Email
 	}
@@ -272,7 +221,7 @@ func formatAddress(a Address) string {
 // Reply is a draft answering message id (compose.Reply): to its Reply-To
 // or From, with replyAll the other recipients in Cc, never the account's
 // own addresses.
-func (s *Service) Reply(ctx context.Context, a *Account, id string, replyAll bool) (compose.Draft, error) {
+func (s *Service) Reply(ctx context.Context, a *mail.Account, id string, replyAll bool) (compose.Draft, error) {
 	var d compose.Draft
 	err := s.with(ctx, a, func(x *session) error {
 		mid, _, err := x.locate(ctx, id)
@@ -289,8 +238,8 @@ func (s *Service) Reply(ctx context.Context, a *Account, id string, replyAll boo
 		if err != nil {
 			return err
 		}
-		d, err = compose.Reply(raw, replyAll, a.self())
-		return composeErr(err)
+		d, err = compose.Reply(raw, replyAll, a.Self())
+		return mail.ComposeErr(err)
 	})
 	return d, err
 }
@@ -298,7 +247,7 @@ func (s *Service) Reply(ctx context.Context, a *Account, id string, replyAll boo
 // Forward is a draft forwarding message id with the original attached as
 // it is (compose.Forward); messages larger than compose.MaxForwardBytes
 // are refused.
-func (s *Service) Forward(ctx context.Context, a *Account, id string) (compose.Draft, compose.OutAttachment, error) {
+func (s *Service) Forward(ctx context.Context, a *mail.Account, id string) (compose.Draft, compose.OutAttachment, error) {
 	var d compose.Draft
 	var att compose.OutAttachment
 	err := s.with(ctx, a, func(x *session) error {
@@ -311,13 +260,13 @@ func (s *Service) Forward(ctx context.Context, a *Account, id string) (compose.D
 			return err
 		}
 		raw, err := x.fetchRaw(mid.UID, m.size, compose.MaxForwardBytes)
-		if errors.Is(err, ErrTooLarge) {
+		if errors.Is(err, mail.ErrTooLarge) {
 			return invalid("the message is larger than %d MB and cannot be forwarded here", compose.MaxForwardBytes>>20)
 		} else if err != nil {
 			return err
 		}
 		d, att, err = compose.Forward(raw)
-		return composeErr(err)
+		return mail.ComposeErr(err)
 	})
 	return d, att, err
 }

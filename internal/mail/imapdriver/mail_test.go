@@ -1,4 +1,4 @@
-package mail
+package imapdriver
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	goimap "github.com/emersion/go-imap/v2"
 
 	"github.com/ownlabs-dev/ownbridge/internal/compose"
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mail/mailid"
 	"github.com/ownlabs-dev/ownbridge/internal/remote"
 )
@@ -38,7 +39,7 @@ func TestFolders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fs[0].Name != "INBOX" || fs[0].Role != RoleInbox || fs[0].Total != 2 || fs[0].Unread != 1 {
+	if fs[0].Name != "INBOX" || fs[0].Role != mail.RoleInbox || fs[0].Total != 2 || fs[0].Unread != 1 {
 		t.Fatalf("inbox = %+v", fs[0])
 	}
 	roles := map[string]string{}
@@ -52,7 +53,7 @@ func TestFolders(t *testing.T) {
 			t.Fatalf("id of %q = %q", f.Name, f.ID)
 		}
 	}
-	want := map[string]string{RoleInbox: "INBOX", RoleSent: "Outbox", RoleDrafts: "Drafts", RoleTrash: "Trash", RoleJunk: "Junk", RoleArchive: "Archive"}
+	want := map[string]string{mail.RoleInbox: "INBOX", mail.RoleSent: "Outbox", mail.RoleDrafts: "Drafts", mail.RoleTrash: "Trash", mail.RoleJunk: "Junk", mail.RoleArchive: "Archive"}
 	for r, n := range want {
 		if roles[r] != n {
 			t.Fatalf("roles = %v", roles)
@@ -69,11 +70,11 @@ func TestFolderOps(t *testing.T) {
 	if err := e.svc.CreateFolder(c, e.acc, "Projects/Q1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.CreateFolder(c, e.acc, "Projects/Q1"); !errors.Is(err, ErrExists) {
+	if err := e.svc.CreateFolder(c, e.acc, "Projects/Q1"); !errors.Is(err, mail.ErrExists) {
 		t.Fatalf("again: %v", err)
 	}
-	for _, bad := range []string{"", "/a", "a/", "a//b", "a\nb", "a*", strings.Repeat("x", MaxFolderName+1)} {
-		var ie *InvalidError
+	for _, bad := range []string{"", "/a", "a/", "a//b", "a\nb", "a*", strings.Repeat("x", mail.MaxFolderName+1)} {
+		var ie *mail.InvalidError
 		if err := e.svc.CreateFolder(c, e.acc, bad); !errors.As(err, &ie) {
 			t.Fatalf("create %q: %v", bad, err)
 		}
@@ -81,13 +82,13 @@ func TestFolderOps(t *testing.T) {
 	if err := e.svc.RenameFolder(c, e.acc, "Projects/Q1", "Projects/Q2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.RenameFolder(c, e.acc, "Nope", "Other"); !errors.Is(err, ErrNotFound) {
+	if err := e.svc.RenameFolder(c, e.acc, "Nope", "Other"); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("rename missing: %v", err)
 	}
-	if err := e.svc.RenameFolder(c, e.acc, "Projects/Q2", "Trash"); !errors.Is(err, ErrExists) {
+	if err := e.svc.RenameFolder(c, e.acc, "Projects/Q2", "Trash"); !errors.Is(err, mail.ErrExists) {
 		t.Fatalf("rename onto existing: %v", err)
 	}
-	var ie *InvalidError
+	var ie *mail.InvalidError
 	if err := e.svc.DeleteFolder(c, e.acc, "INBOX"); !errors.As(err, &ie) {
 		t.Fatalf("delete inbox: %v", err)
 	}
@@ -103,7 +104,7 @@ func TestFolderOps(t *testing.T) {
 			t.Fatalf("still there: %+v", fs)
 		}
 	}
-	if err := e.svc.DeleteFolder(c, e.acc, "Projects/Q2"); !errors.Is(err, ErrNotFound) {
+	if err := e.svc.DeleteFolder(c, e.acc, "Projects/Q2"); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("delete again: %v", err)
 	}
 }
@@ -146,7 +147,7 @@ func seedSearch(t *testing.T, e *env) (ids map[string]string) {
 	return ids
 }
 
-func pageIDs(p Page) []string {
+func pageIDs(p mail.Page) []string {
 	var out []string
 	for _, m := range p.Messages {
 		out = append(out, m.ID)
@@ -158,7 +159,7 @@ func TestSearch(t *testing.T) {
 	e := newEnv(t, true)
 	ids := seedSearch(t, e)
 	c := ctx(t)
-	all, err := e.svc.Search(c, e.acc, Query{})
+	all, err := e.svc.Search(c, e.acc, mail.Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,19 +181,19 @@ func TestSearch(t *testing.T) {
 
 	cases := []struct {
 		name string
-		q    Query
+		q    mail.Query
 		want []string
 	}{
-		{"from", Query{From: "carol"}, []string{ids["m2"]}},
-		{"to or cc", Query{To: "dave@"}, []string{ids["m2"]}},
-		{"subject", Query{Subject: "news"}, []string{ids["m4"]}},
-		{"text", Query{Text: "first message"}, []string{ids["m1"]}},
-		{"unread", Query{Unread: true}, []string{ids["m3"], ids["m2"]}},
-		{"flagged", Query{Flagged: true}, []string{ids["m2"]}},
-		{"attachment", Query{HasAttachment: true}, []string{ids["m3"]}},
-		{"since", Query{Since: day0.Add(24 * time.Hour)}, []string{ids["m3"], ids["m2"]}},
-		{"before", Query{Before: day0}, []string{ids["m4"]}},
-		{"folder", Query{Folder: "Archive"}, []string{ids["m4"]}},
+		{"from", mail.Query{From: "carol"}, []string{ids["m2"]}},
+		{"to or cc", mail.Query{To: "dave@"}, []string{ids["m2"]}},
+		{"subject", mail.Query{Subject: "news"}, []string{ids["m4"]}},
+		{"text", mail.Query{Text: "first message"}, []string{ids["m1"]}},
+		{"unread", mail.Query{Unread: true}, []string{ids["m3"], ids["m2"]}},
+		{"flagged", mail.Query{Flagged: true}, []string{ids["m2"]}},
+		{"attachment", mail.Query{HasAttachment: true}, []string{ids["m3"]}},
+		{"since", mail.Query{Since: day0.Add(24 * time.Hour)}, []string{ids["m3"], ids["m2"]}},
+		{"before", mail.Query{Before: day0}, []string{ids["m4"]}},
+		{"folder", mail.Query{Folder: "Archive"}, []string{ids["m4"]}},
 	}
 	for _, tc := range cases {
 		p, err := e.svc.Search(c, e.acc, tc.q)
@@ -203,15 +204,15 @@ func TestSearch(t *testing.T) {
 			t.Fatalf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	if _, err := e.svc.Search(c, e.acc, Query{Folder: "Nope"}); !errors.Is(err, ErrNotFound) {
+	if _, err := e.svc.Search(c, e.acc, mail.Query{Folder: "Nope"}); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("missing folder: %v", err)
 	}
-	var ie *InvalidError
-	if _, err := e.svc.Search(c, e.acc, Query{Cursor: "junk"}); !errors.As(err, &ie) {
+	var ie *mail.InvalidError
+	if _, err := e.svc.Search(c, e.acc, mail.Query{Cursor: "junk"}); !errors.As(err, &ie) {
 		t.Fatalf("bad cursor: %v", err)
 	}
 	other := mailid.EncodeCursor(mailid.Cursor{Account: "eve@example.org", Folder: 0, UIDValidity: 1, Before: 5})
-	if _, err := e.svc.Search(c, e.acc, Query{Cursor: other}); !errors.As(err, &ie) {
+	if _, err := e.svc.Search(c, e.acc, mail.Query{Cursor: other}); !errors.As(err, &ie) {
 		t.Fatalf("cursor of another account: %v", err)
 	}
 }
@@ -222,7 +223,7 @@ func TestSearchPaging(t *testing.T) {
 	c := ctx(t)
 	want := []string{ids["m3"], ids["m2"], ids["m1"], ids["m4"]}
 	var got []string
-	q := Query{Limit: 2}
+	q := mail.Query{Limit: 2}
 	for i := 0; ; i++ {
 		p, err := e.svc.Search(c, e.acc, q)
 		if err != nil {
@@ -248,7 +249,7 @@ func TestSearchPaging(t *testing.T) {
 	// still reaches every message once.
 	e.svc.SearchBytes = 1
 	got = nil
-	q = Query{}
+	q = mail.Query{}
 	stops := 0
 	for i := 0; ; i++ {
 		p, err := e.svc.Search(c, e.acc, q)
@@ -290,7 +291,7 @@ func TestMessageAndAttachment(t *testing.T) {
 	if m.Unread || !m.HasAttachments || len(m.Attachments) != 1 || m.Attachments[0].Filename != "report.pdf" {
 		t.Fatalf("m3 = %+v", m)
 	}
-	p, _ := e.svc.Search(c, e.acc, Query{Unread: true})
+	p, _ := e.svc.Search(c, e.acc, mail.Query{Unread: true})
 	if got := pageIDs(p); !slices.Equal(got, []string{ids["m2"]}) {
 		t.Fatalf("still unread: %v", got)
 	}
@@ -301,10 +302,10 @@ func TestMessageAndAttachment(t *testing.T) {
 	if string(at.Data) != "%PDF-1.4\n" || at.ContentType != "application/pdf" {
 		t.Fatalf("attachment = %+v", at)
 	}
-	if _, err := e.svc.Attachment(c, e.acc, ids["m3"], 2); !errors.Is(err, ErrNotFound) {
+	if _, err := e.svc.Attachment(c, e.acc, ids["m3"], 2); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("attachment 2: %v", err)
 	}
-	var ie *InvalidError
+	var ie *mail.InvalidError
 	if _, err := e.svc.Attachment(c, e.acc, ids["m3"], 0); !errors.As(err, &ie) {
 		t.Fatalf("attachment 0: %v", err)
 	}
@@ -315,7 +316,7 @@ func TestIDs(t *testing.T) {
 	ids := seedSearch(t, e)
 	c := ctx(t)
 	id, _ := mailid.Parse(ids["m4"])
-	var ie *InvalidError
+	var ie *mail.InvalidError
 	if _, err := e.svc.Message(c, e.acc, "nonsense", false); !errors.As(err, &ie) {
 		t.Fatalf("bad id: %v", err)
 	}
@@ -325,7 +326,7 @@ func TestIDs(t *testing.T) {
 		"other uv":      mailid.Format(mailid.ID{Account: id.Account, Folder: id.Folder, UIDValidity: id.UIDValidity + 7, UID: id.UID}),
 		"no folder":     mailid.Format(mailid.ID{Account: id.Account, Folder: "Gone", UIDValidity: id.UIDValidity, UID: id.UID}),
 	} {
-		if _, err := e.svc.Message(c, e.acc, s, false); !errors.Is(err, ErrNotFound) {
+		if _, err := e.svc.Message(c, e.acc, s, false); !errors.Is(err, mail.ErrNotFound) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
@@ -338,7 +339,7 @@ func TestIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.imap.add(t, "Archive", plainMsg("x@example.com", testUser, "new", "n@x", "new"), day0)
-	if _, err := e.svc.Message(c, e.acc, ids["m4"], false); !errors.Is(err, ErrNotFound) {
+	if _, err := e.svc.Message(c, e.acc, ids["m4"], false); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("stale UIDVALIDITY: %v", err)
 	}
 }
@@ -377,7 +378,7 @@ func TestSetFlags(t *testing.T) {
 	c := ctx(t)
 	yes, no := true, false
 	missing := strings.TrimSuffix(ids["m1"], "/1") + "/999"
-	res, err := e.svc.SetFlags(c, e.acc, []string{ids["m1"], ids["m2"], missing}, FlagChange{Read: &no, Flagged: &yes, AddKeywords: []string{"$Label1"}})
+	res, err := e.svc.SetFlags(c, e.acc, []string{ids["m1"], ids["m2"], missing}, mail.FlagChange{Read: &no, Flagged: &yes, AddKeywords: []string{"$Label1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,24 +389,24 @@ func TestSetFlags(t *testing.T) {
 	if !slices.Contains(fl, `\Flagged`) || slices.Contains(fl, `\Seen`) || !slices.ContainsFunc(fl, func(f string) bool { return strings.EqualFold(f, "$Label1") }) {
 		t.Fatalf("flags = %v", fl)
 	}
-	p, _ := e.svc.Search(c, e.acc, Query{Flagged: true, Folder: "INBOX"})
+	p, _ := e.svc.Search(c, e.acc, mail.Query{Flagged: true, Folder: "INBOX"})
 	if len(p.Messages) != 2 || len(p.Messages[1].Keywords) != 1 {
 		t.Fatalf("flagged = %+v", p.Messages)
 	}
-	var ie *InvalidError
-	for _, fc := range []FlagChange{{}, {AddKeywords: []string{`\Deleted`}}, {AddKeywords: []string{"bad word"}}} {
+	var ie *mail.InvalidError
+	for _, fc := range []mail.FlagChange{{}, {AddKeywords: []string{`\Deleted`}}, {AddKeywords: []string{"bad word"}}} {
 		if _, err := e.svc.SetFlags(c, e.acc, []string{ids["m1"]}, fc); !errors.As(err, &ie) {
 			t.Fatalf("%+v: %v", fc, err)
 		}
 	}
-	if _, err := e.svc.SetFlags(c, e.acc, nil, FlagChange{Read: &yes}); !errors.As(err, &ie) {
+	if _, err := e.svc.SetFlags(c, e.acc, nil, mail.FlagChange{Read: &yes}); !errors.As(err, &ie) {
 		t.Fatalf("no ids: %v", err)
 	}
-	many := make([]string, MaxIDs+1)
+	many := make([]string, mail.MaxIDs+1)
 	for i := range many {
 		many[i] = ids["m1"]
 	}
-	if _, err := e.svc.SetFlags(c, e.acc, many, FlagChange{Read: &yes}); !errors.As(err, &ie) {
+	if _, err := e.svc.SetFlags(c, e.acc, many, mail.FlagChange{Read: &yes}); !errors.As(err, &ie) {
 		t.Fatalf("too many ids: %v", err)
 	}
 }
@@ -435,17 +436,17 @@ func TestMoveCopy(t *testing.T) {
 	if m, err := e.svc.Message(c, e.acc, res.Moved[ids["m2"]], false); err != nil || m.Subject != "Grüße" {
 		t.Fatalf("moved: %+v %v", m, err)
 	}
-	if _, err := e.svc.Message(c, e.acc, ids["m1"], false); !errors.Is(err, ErrNotFound) {
+	if _, err := e.svc.Message(c, e.acc, ids["m1"], false); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("source still there: %v", err)
 	}
 	if e.imap.count(t, "INBOX") != 1 || e.imap.count(t, "Archive") != 4 {
 		t.Fatalf("counts %d %d", e.imap.count(t, "INBOX"), e.imap.count(t, "Archive"))
 	}
-	var ie *InvalidError
+	var ie *mail.InvalidError
 	if _, err := e.svc.Move(c, e.acc, []string{ids["m3"]}, "INBOX"); !errors.As(err, &ie) {
 		t.Fatalf("same folder: %v", err)
 	}
-	if _, err := e.svc.Move(c, e.acc, []string{ids["m3"]}, "Nope"); !errors.Is(err, ErrNotFound) {
+	if _, err := e.svc.Move(c, e.acc, []string{ids["m3"]}, "Nope"); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("missing folder: %v", err)
 	}
 }
@@ -506,7 +507,7 @@ func TestDelete(t *testing.T) {
 
 	noTrash := newEnv(t, true, "Sent")
 	u := noTrash.imap.add(t, "INBOX", plainMsg("x@example.com", testUser, "s", "s@x", "s"), day0)
-	var ie *InvalidError
+	var ie *mail.InvalidError
 	if _, err := noTrash.svc.Delete(c, noTrash.acc, []string{idOf(noTrash, "INBOX", noTrash.uvOf(t, "INBOX"), u)}, false); !errors.As(err, &ie) {
 		t.Fatalf("no trash: %v", err)
 	}
@@ -542,10 +543,10 @@ func TestDrafts(t *testing.T) {
 			if full && e.imap.count(t, "Drafts") != 1 {
 				t.Fatalf("drafts = %d", e.imap.count(t, "Drafts"))
 			}
-			if _, err := e.svc.Message(c, e.acc, id1, false); full && !errors.Is(err, ErrNotFound) {
+			if _, err := e.svc.Message(c, e.acc, id1, false); full && !errors.Is(err, mail.ErrNotFound) {
 				t.Fatalf("old draft: %v", err)
 			}
-			var ie *InvalidError
+			var ie *mail.InvalidError
 			if _, err := e.svc.SaveDraft(c, e.acc, compose.Draft{From: "eve@example.org"}, ""); !errors.As(err, &ie) {
 				t.Fatalf("foreign from: %v", err)
 			}
@@ -561,7 +562,7 @@ func TestDrafts(t *testing.T) {
 				t.Fatal(err)
 			}
 			if full {
-				if err := e.svc.DeleteDraft(c, e.acc, id2); !errors.Is(err, ErrNotFound) {
+				if err := e.svc.DeleteDraft(c, e.acc, id2); !errors.Is(err, mail.ErrNotFound) {
 					t.Fatalf("delete again: %v", err)
 				}
 			}
@@ -572,7 +573,7 @@ func TestDrafts(t *testing.T) {
 func TestPrepare(t *testing.T) {
 	e := newEnv(t, true)
 	c := ctx(t)
-	req := SendRequest{Draft: compose.Draft{To: []string{"bob@example.com"}, Bcc: []string{"Hidden <hidden@example.com>"}, Subject: "Hi", Text: "hello"}}
+	req := mail.SendRequest{Draft: compose.Draft{To: []string{"bob@example.com"}, Bcc: []string{"Hidden <hidden@example.com>"}, Subject: "Hi", Text: "hello"}}
 	p, err := e.svc.Prepare(c, e.acc, req)
 	if err != nil {
 		t.Fatal(err)
@@ -587,7 +588,7 @@ func TestPrepare(t *testing.T) {
 	if p, err = e.svc.Prepare(c, e.acc, req); err != nil || p.From != "ann@work.example" || !strings.Contains(string(p.Msg), "Ann Work") {
 		t.Fatalf("identity: %+v %v", p, err)
 	}
-	var ie *InvalidError
+	var ie *mail.InvalidError
 	for _, from := range []string{"eve@example.org", "not an address"} {
 		req.From = from
 		if _, err := e.svc.Prepare(c, e.acc, req); !errors.As(err, &ie) {
@@ -618,11 +619,11 @@ func TestDeliver(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply.Bcc = []string{"boss@example.com"}
-	p, err := e.svc.Prepare(c, e.acc, SendRequest{Draft: reply})
+	p, err := e.svc.Prepare(c, e.acc, mail.SendRequest{Draft: reply})
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent, err := e.svc.Deliver(c, e.acc, p, DeliverOpts{DraftID: draftID, Answered: ids["m2"]})
+	sent, err := e.svc.Deliver(c, e.acc, p, mail.DeliverOpts{DraftID: draftID, Answered: ids["m2"]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -651,20 +652,20 @@ func TestDeliver(t *testing.T) {
 		t.Fatalf("forward = %+v %+v %v", fwd, att.Filename, err)
 	}
 	fwd.To = []string{"carol@example.net"}
-	p, err = e.svc.Prepare(c, e.acc, SendRequest{Draft: fwd, Attachments: []compose.OutAttachment{att}})
+	p, err = e.svc.Prepare(c, e.acc, mail.SendRequest{Draft: fwd, Attachments: []compose.OutAttachment{att}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.acc.SentCopy = SentCopyOff
-	sent, err = e.svc.Deliver(c, e.acc, p, DeliverOpts{Forwarded: ids["m3"], NoChanges: true})
+	e.acc.SentCopy = mail.SentCopyOff
+	sent, err = e.svc.Deliver(c, e.acc, p, mail.DeliverOpts{Forwarded: ids["m3"], NoChanges: true})
 	if err != nil || sent.SentID != "" || !strings.Contains(sent.Warning, "not marked") {
 		t.Fatalf("forward sent = %+v %v", sent, err)
 	}
 	if len(e.smtp.be.mails()) != 2 || e.imap.count(t, "Sent") != 1 {
 		t.Fatal("forward not sent or copied")
 	}
-	var ie *InvalidError
-	if _, err := e.svc.Deliver(c, e.acc, p, DeliverOpts{DraftID: "bad"}); !errors.As(err, &ie) {
+	var ie *mail.InvalidError
+	if _, err := e.svc.Deliver(c, e.acc, p, mail.DeliverOpts{DraftID: "bad"}); !errors.As(err, &ie) {
 		t.Fatalf("bad draft id: %v", err)
 	}
 	if len(e.smtp.be.mails()) != 2 {
@@ -673,8 +674,8 @@ func TestDeliver(t *testing.T) {
 }
 
 func TestSentCopyHeuristic(t *testing.T) {
-	if wantSentCopy(SentCopyAuto, "SMTP.Gmail.com.") || !wantSentCopy(SentCopyAuto, "mail.example.org") ||
-		!wantSentCopy(SentCopyOn, "smtp.gmail.com") || wantSentCopy(SentCopyOff, "mail.example.org") {
+	if wantSentCopy(mail.SentCopyAuto, "SMTP.Gmail.com.") || !wantSentCopy(mail.SentCopyAuto, "mail.example.org") ||
+		!wantSentCopy(mail.SentCopyOn, "smtp.gmail.com") || wantSentCopy(mail.SentCopyOff, "mail.example.org") {
 		t.Fatal("sent copy decision")
 	}
 }
@@ -697,7 +698,7 @@ func TestNoSecretInErrors(t *testing.T) {
 	}
 	_, err := e.svc.Folders(c, e.acc)
 	var re *remote.Error
-	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &re) || re.Code != remote.CodeAuth {
+	if !errors.Is(err, mail.ErrUnavailable) || !errors.As(err, &re) || re.Code != remote.CodeAuth {
 		t.Fatalf("folders: %v", err)
 	}
 	for _, s := range []string{err.Error(), re.Detail} {
@@ -705,12 +706,12 @@ func TestNoSecretInErrors(t *testing.T) {
 			t.Fatalf("secret in %q", s)
 		}
 	}
-	p, err := e.svc.Prepare(c, e.acc, SendRequest{Draft: compose.Draft{To: []string{"bob@example.com"}, Subject: "x"}})
+	p, err := e.svc.Prepare(c, e.acc, mail.SendRequest{Draft: compose.Draft{To: []string{"bob@example.com"}, Subject: "x"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.svc.Deliver(c, e.acc, p, DeliverOpts{})
-	var se *SendError
+	_, err = e.svc.Deliver(c, e.acc, p, mail.DeliverOpts{})
+	var se *mail.SendError
 	if !errors.As(err, &se) || se.Reason != remote.CodeAuth {
 		t.Fatalf("deliver: %v", err)
 	}

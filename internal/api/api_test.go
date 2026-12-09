@@ -214,8 +214,21 @@ func TestSetupFlowAndSecrets(t *testing.T) {
 		t.Fatalf("%+v", rep)
 	}
 	ann.want(200, "GET", "/api/accounts/"+acc.ID, nil, &upd)
-	if upd.CheckedAt == nil || upd.CheckCode != "" {
+	if upd.CheckedAt == nil || upd.CheckCode != "" || upd.Protocol != control.ProtocolIMAP {
 		t.Fatalf("check not kept: %+v", upd)
+	}
+	// A JMAP server needs a password when it is added; the out-of-office
+	// server moving needs the IMAP password again.
+	ann.want(400, "PATCH", "/api/accounts/"+acc.ID, map[string]any{"protocol": "jmap", "jmap": map[string]any{"url": "https://jmap.example.com/jmap"}}, nil)
+	ann.want(400, "PATCH", "/api/accounts/"+acc.ID, map[string]any{"sieve": map[string]any{"host": "sieve.example.com"}}, nil)
+	ann.want(200, "PATCH", "/api/accounts/"+acc.ID, map[string]any{"protocol": "jmap", "jmap": map[string]any{"url": "https://jmap.example.com/jmap"},
+		"passwords": map[string]any{"jmap": "jmap-password"}}, &upd)
+	if upd.Protocol != control.ProtocolJMAP || upd.JMAP.URL != "https://jmap.example.com/jmap" || !upd.Has.JMAP || upd.Sieve.Port != 0 {
+		t.Fatalf("%+v", upd)
+	}
+	ann.want(200, "PATCH", "/api/accounts/"+acc.ID, map[string]any{"protocol": "imap"}, &upd)
+	if upd.Protocol != control.ProtocolIMAP || upd.JMAP.URL == "" {
+		t.Fatalf("%+v", upd)
 	}
 	// Activity entries have an id (the web's list key).
 	var entries []control.Activity

@@ -79,6 +79,29 @@ type accountRow struct {
 	CreatedAt time.Time
 	CheckedAt *time.Time
 	CheckCode string
+
+	// Protocol is the mail driver: "imap" or "jmap" ("" in rows from
+	// before it existed: "imap").
+	Protocol string `db:"protocol"`
+	// JMAPURL is the JMAP session address ("" = none); JMAP signs in with
+	// IMAPUser and SecretJMAP ("" = the IMAP password).
+	JMAPURL    string `db:"jmap_url"`
+	JMAPPin    string `db:"jmap_pin"`
+	SecretJMAP string `db:"secret_jmap"`
+	// SieveHost and SievePort are the ManageSieve server for the
+	// out-of-office reply ("" and 0 = the IMAP host, port 4190); it signs
+	// in with IMAPUser and the IMAP password.
+	SieveHost string `db:"sieve_host"`
+	SievePort int    `db:"sieve_port"`
+	SievePin  string `db:"sieve_pin"`
+	// Capabilities are what the last connection test found, as names
+	// separated by spaces ("out_of_office quota shared …"; see
+	// control.Capabilities).
+	Capabilities string `db:"capabilities"`
+	// JMAPToken tells that the JMAP server takes only an access token
+	// made at the provider (as the address lookup found), so the web
+	// interface asks for that instead of a password.
+	JMAPToken bool `db:"jmap_token"`
 }
 
 // identityRow is a further sender address of an account.

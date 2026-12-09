@@ -26,6 +26,7 @@ import (
 	"github.com/ownlabs-dev/ownbridge/internal/bridge"
 	"github.com/ownlabs-dev/ownbridge/internal/control"
 	"github.com/ownlabs-dev/ownbridge/internal/mail"
+	"github.com/ownlabs-dev/ownbridge/internal/mail/imapdriver"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/imap"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/remotetest"
 	"github.com/ownlabs-dev/ownbridge/internal/secrets"
@@ -44,7 +45,7 @@ type Env struct {
 	T        testing.TB
 	Store    *store.Store
 	Control  *control.Service
-	Mail     *mail.Service
+	Mail     *imapdriver.Service
 	Accounts *bridge.Accounts
 	Sender   *bridge.Sender
 
@@ -66,10 +67,10 @@ func New(t testing.TB, publicURL string, plugins ...sesam.Plugin) *Env {
 	guard := remotetest.Guard()
 	pool := imap.NewPool(imap.Dialer{Guard: guard})
 	t.Cleanup(pool.Close)
-	e := &Env{T: t, Store: st, Control: svc, Mail: &mail.Service{Pool: pool, SMTPGuard: guard}}
-	e.Accounts = &bridge.Accounts{Control: svc, Guard: guard, Pool: pool}
+	e := &Env{T: t, Store: st, Control: svc, Mail: &imapdriver.Service{Pool: pool, SMTPGuard: guard}}
+	e.Accounts = &bridge.Accounts{Control: svc, Guard: guard, Pool: pool, Drivers: map[string]mail.Driver{mail.ProtocolIMAP: e.Mail}}
 	svc.OnAccountChanged(e.Accounts.Forget)
-	e.Sender = &bridge.Sender{Mail: e.Mail, Accounts: e.Accounts}
+	e.Sender = &bridge.Sender{Accounts: e.Accounts}
 	svc.SetSender(e.Sender)
 	_, secret, err := svc.Setup(context.Background(), svc.SetupCode(), control.Credentials{Email: "admin@example.com", Password: UserPassword, ClientIP: "192.0.2.1"})
 	if err != nil {

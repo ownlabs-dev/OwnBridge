@@ -78,7 +78,7 @@ func newEnvWith(t *testing.T, opt func(*oauth.Options)) *env {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", apiSrv.Handler())
 	oa.Mount(mux)
-	mcpd.New(mcpd.Options{Control: e.Control, OAuth: oa, Backend: &mcpd.Backend{Mail: e.Mail, Accounts: e.Accounts},
+	mcpd.New(mcpd.Options{Control: e.Control, OAuth: oa, Backend: &mcpd.Backend{Accounts: e.Accounts},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}).Mount(mux)
 	srv.Config.Handler = mux
 	srv.Start()

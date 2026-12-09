@@ -35,6 +35,9 @@
   "/t5zlh": {
     "defaultMessage": "Wartende Nachrichten"
   },
+  "/zKI8g": {
+    "defaultMessage": "Was der Mailserver bietet"
+  },
   "0+LeKF": {
     "defaultMessage": "Verbundene Programme"
   },
@@ -140,9 +143,6 @@
   "4S241U": {
     "defaultMessage": "Kontakte"
   },
-  "4kfHKu": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: „{host}“ ist kein Servername."
-  },
   "4l6vz1": {
     "defaultMessage": "Kopieren"
   },
@@ -167,6 +167,9 @@
   "5sg7KC": {
     "defaultMessage": "Passwort"
   },
+  "5sxZPM": {
+    "defaultMessage": "Eine eingeschaltete Abwesenheitsnotiz würde Antworten ohne Bestätigung senden, und in diesem Bereich wird jede Nachricht bestätigt. Dieses Programm darf sie nur ausschalten; die Person kann sie in ihrem Mailprogramm einschalten."
+  },
   "6Ba5pL": {
     "defaultMessage": "Diese Seite konnte nicht geladen werden."
   },
@@ -181,6 +184,9 @@
   },
   "7gaB+7": {
     "defaultMessage": "Gib dein Passwort ein."
+  },
+  "7xvuR3": {
+    "defaultMessage": "OwnBridge sucht den Server für die Abwesenheitsnotiz auf dem Posteingangsserver. Trag ihn nur ein, wenn dein Anbieter einen anderen nennt; in seiner Hilfe heißt er vielleicht ManageSieve."
   },
   "8JILTo": {
     "defaultMessage": "Ein Programm getrennt oder einen Zugangsschlüssel gelöscht"
@@ -266,9 +272,6 @@
   "BkIrZe": {
     "defaultMessage": "Der Server hat nicht wie ein Mail-, Kalender- oder Kontakteserver geantwortet. Prüf den Servernamen und den Port."
   },
-  "BrUXJR": {
-    "defaultMessage": "Um das Passwort des Posteingangsservers auch für {field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}} zu nutzen, gib es noch einmal ein."
-  },
   "C2CIgC": {
     "defaultMessage": "Senden"
   },
@@ -313,6 +316,9 @@
   "D361Hm": {
     "defaultMessage": "Adressteil"
   },
+  "DCcn+d": {
+    "defaultMessage": "Optional. Ohne ihn können KI-Programme die Abwesenheitsnotiz weder lesen noch setzen."
+  },
   "DkIruz": {
     "defaultMessage": "Was du und deine Programme getan haben, das Neueste zuerst. Mailinhalte und Passwörter werden nie festgehalten."
   },
@@ -333,6 +339,9 @@
   },
   "EUu5ga": {
     "defaultMessage": "Es gibt schon jemanden mit der Adresse {address}."
+  },
+  "EVWClJ": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}}: Der Benutzername ist nicht gültig."
   },
   "EWo6ka": {
     "defaultMessage": "Der Anfrage fehlt die Kopfzeile {header}. Lade die Seite neu."
@@ -356,6 +365,9 @@
   "Fkymld": {
     "defaultMessage": "Gilt bis {when}"
   },
+  "FqXp+X": {
+    "defaultMessage": "Dein Anbieter bietet einen modernen Mailzugang. OwnBridge nutzt ihn zum Lesen, Ordnen und Senden und die Server oben, wo nötig."
+  },
   "FvanT6": {
     "defaultMessage": "Konten"
   },
@@ -367,9 +379,6 @@
   },
   "GEnZTs": {
     "defaultMessage": "Das Passwort muss zwischen {min} und {max} Zeichen lang sein."
-  },
-  "GNblny": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Der Benutzername ist nicht gültig."
   },
   "GcPFLS": {
     "defaultMessage": "Arbeit"
@@ -388,6 +397,9 @@
   },
   "H6ZU6N": {
     "defaultMessage": "Die Bereiche konnten nicht geladen werden"
+  },
+  "H6w4yq": {
+    "defaultMessage": "Passwort für den modernen Mailzugang"
   },
   "HAlOn1": {
     "defaultMessage": "Name"
@@ -451,17 +463,11 @@
   "K/JSDv": {
     "defaultMessage": "„{slug}“ kann nicht in einer Adresse stehen. Nimm 1 bis 40 Kleinbuchstaben, Ziffern und Bindestriche."
   },
-  "K/P6lV": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}} wurde geändert: Gib das Passwort noch einmal ein."
-  },
   "KA49cr": {
     "defaultMessage": "Wird dir und KI-Programmen angezeigt, etwa „Arbeit“ oder „Familie“."
   },
   "KBgMdD": {
     "defaultMessage": "Seit {when}"
-  },
-  "KGHujS": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Der Fingerabdruck des Zertifikats muss 64 Hexadezimalzeichen haben."
   },
   "KNhOms": {
     "defaultMessage": "funktioniert"
@@ -523,17 +529,26 @@
   "M/f6IO": {
     "defaultMessage": "Passwort für Kalender und Kontakte"
   },
+  "M1i4Dl": {
+    "defaultMessage": "Gib das Zugangstoken deines Anbieters ein."
+  },
   "M2t4XD": {
     "defaultMessage": "Gib eine E-Mail-Adresse ein."
   },
   "M7sVUh": {
     "defaultMessage": "Du wurdest abgemeldet. Melde dich wieder an, um weiterzumachen, wo du aufgehört hast."
   },
+  "MB0+zr": {
+    "defaultMessage": "Dieses Konto hat keinen modernen Mailzugang."
+  },
   "MFj+fz": {
     "defaultMessage": "anna@example.com oder @example.com"
   },
   "MJLn8Z": {
     "defaultMessage": "Mindestens {count} Zeichen."
+  },
+  "MOm8GI": {
+    "defaultMessage": "Belegter Speicherplatz"
   },
   "MUjsw2": {
     "defaultMessage": "Melde dich an, um ein Programm mit OwnBridge zu verbinden."
@@ -561,6 +576,9 @@
   },
   "MvZzV+": {
     "defaultMessage": "Der Bereich {name} wurde angelegt. Wähle jetzt, was Programme mit seinen Konten tun dürfen."
+  },
+  "N+/1Um": {
+    "defaultMessage": "Um das Passwort des Posteingangsservers auch für {field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}} zu nutzen, gib es noch einmal ein."
   },
   "N5CJlC": {
     "defaultMessage": "An alle"
@@ -619,14 +637,26 @@
   "PfW4AI": {
     "defaultMessage": "Kein Limit"
   },
+  "PgJGHT": {
+    "defaultMessage": "Verfügbar"
+  },
   "PhrX8g": {
     "defaultMessage": "Diesen Zugang gibt es nicht mehr."
+  },
+  "PjfUlM": {
+    "defaultMessage": "In der Hilfe deines Anbieters heißt sie vielleicht JMAP-Adresse."
   },
   "PpCC39": {
     "defaultMessage": "Der Server bietet auf diesem Port keine sichere Verbindung an, deshalb schickt OwnBridge ihm dein Passwort nicht."
   },
   "Py189G": {
     "defaultMessage": "Sicherheit"
+  },
+  "Q67plj": {
+    "defaultMessage": "Abwesenheitsnotiz"
+  },
+  "QJ7Thp": {
+    "defaultMessage": "Dein Anbieter lässt andere Programme nur mit einem Zugangstoken in den modernen Mailzugang, nicht mit deinem Passwort. Leg dort eines an, das Mail und die Abwesenheitsnotiz nutzen darf, und füge es hier ein."
   },
   "QOxktD": {
     "defaultMessage": "Server"
@@ -673,6 +703,9 @@
   "SFZojz": {
     "defaultMessage": "{count, plural, one {# Programm oder Schlüssel} other {# Programme oder Schlüssel}}"
   },
+  "SMAAKp": {
+    "defaultMessage": "Dieser Weg zur Mail ist unbekannt."
+  },
   "SMsel7": {
     "defaultMessage": "Eine Nachricht braucht einen Absender und mindestens einen Empfänger."
   },
@@ -712,9 +745,6 @@
   "TBbRgq": {
     "defaultMessage": "Für {domain} wurden keine Einstellungen gefunden. Trag sie aus den Hilfeseiten deines Anbieters ein."
   },
-  "TTToFW": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Das muss ausgefüllt sein."
-  },
   "TU6sP4": {
     "defaultMessage": "„{subject}“ geht von {from} an {recipients}."
   },
@@ -724,11 +754,17 @@
   "Tep46M": {
     "defaultMessage": "Ein Programm verbinden"
   },
+  "TfEdGd": {
+    "defaultMessage": "Dein Anbieter lässt andere Programme nur mit einem Zugangstoken in den modernen Mailzugang. Eines ist gespeichert; lass das Feld leer, um es zu behalten, oder füge ein neues ein."
+  },
   "TgAfmE": {
     "defaultMessage": "Dieser Bereich hat keine Konten."
   },
   "Tpy00S": {
     "defaultMessage": "Personen"
+  },
+  "TqbU5v": {
+    "defaultMessage": "Neben der Mail, wie es der letzte Verbindungstest gefunden hat. KI-Programme können nutzen, was verfügbar ist, im Rahmen der Rechte ihres Bereichs."
   },
   "U5vKbh": {
     "defaultMessage": "Namen anzeigen"
@@ -785,6 +821,9 @@
   "WMaiZv": {
     "defaultMessage": "Trag die Adresse in deinem KI-Programm ein, oder leg einen Zugangsschlüssel dafür an."
   },
+  "WOq8aC": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}}: Der Fingerabdruck des Zertifikats muss 64 Hexadezimalzeichen haben."
+  },
   "WUV28A": {
     "defaultMessage": "Wird gespeichert …"
   },
@@ -796,6 +835,9 @@
   },
   "Wluf5S": {
     "defaultMessage": "Die Nachricht „{subject}“ wird nicht gesendet, sondern gelöscht. Das Programm, das sie geschrieben hat, erfährt davon nichts."
+  },
+  "WrVOmg": {
+    "defaultMessage": "Zugangstoken bei deinem Anbieter anlegen"
   },
   "WxQ+sk": {
     "defaultMessage": "Ein gespeichertes Passwort konnte nicht geöffnet werden. Gib es noch einmal ein."
@@ -854,6 +896,9 @@
   "ZZR3z6": {
     "defaultMessage": "Noch keine Bereiche"
   },
+  "Zatspy": {
+    "defaultMessage": "Moderner Mailzugang"
+  },
   "ZdZRYQ": {
     "defaultMessage": "„{pattern}“ ist weder eine E-Mail-Adresse noch eine Domain wie @example.com."
   },
@@ -889,6 +934,9 @@
   },
   "a+DStx": {
     "defaultMessage": "Rechte unter dieser Adresse"
+  },
+  "a/7k79": {
+    "defaultMessage": "Wie der Posteingangsserver"
   },
   "a2lrix": {
     "defaultMessage": "Das aktuelle Passwort ist falsch."
@@ -958,9 +1006,6 @@
     "defaultMessage": "Keine",
     "description": "Calendars or contacts: no access"
   },
-  "c+BS+e": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Der Port muss zwischen 1 und 65535 liegen."
-  },
   "c5Tq/F": {
     "defaultMessage": "Legt jede gesendete Nachricht in den Gesendet-Ordner."
   },
@@ -972,6 +1017,9 @@
   },
   "cNpLCx": {
     "defaultMessage": "Gib dem Schlüssel einen Namen, etwa den des Programms, das ihn nutzt."
+  },
+  "cPhKTw": {
+    "defaultMessage": "Nicht verfügbar"
   },
   "cUDOpb": {
     "defaultMessage": "Die beiden Passwörter stimmen nicht überein."
@@ -997,6 +1045,9 @@
   },
   "dBccUG": {
     "defaultMessage": "Gib eine ganze Zahl bis {max, number} ein, oder lass das Feld leer für kein Limit."
+  },
+  "dIDq6Q": {
+    "defaultMessage": "Modernen Mailzugang nutzen"
   },
   "dLoaxU": {
     "defaultMessage": "Dieses Recht für Kalender oder Kontakte ist unbekannt."
@@ -1041,6 +1092,9 @@
   "eTHN72": {
     "defaultMessage": "{count, plural, one {# verbundenes Programm kann} other {# verbundene Programme können}} dieses Konto nach dem Speichern ebenfalls nutzen."
   },
+  "em/kk7": {
+    "defaultMessage": "Adresse des modernen Mailzugangs"
+  },
   "ep9nOL": {
     "defaultMessage": "Aus dem Bereich entfernen"
   },
@@ -1049,6 +1103,9 @@
   },
   "fBg+7V": {
     "defaultMessage": "Navigation"
+  },
+  "fFfsM9": {
+    "defaultMessage": "Zugangstoken deines Anbieters"
   },
   "fTHhSB": {
     "defaultMessage": "Neues Passwort"
@@ -1117,9 +1174,6 @@
   "hhn4HI": {
     "defaultMessage": "Die Einstellungen werden gesucht …"
   },
-  "hpUZ9G": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: höchstens {max} Zeichen, ohne Zeilenumbrüche."
-  },
   "htvX+Z": {
     "defaultMessage": "Ablehnen"
   },
@@ -1174,6 +1228,9 @@
   },
   "jVW1sD": {
     "defaultMessage": "Eigene Adresse für KI-Programme"
+  },
+  "jkD5O3": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}}: Diese Art der Sicherheit ist unbekannt."
   },
   "jm7pLi": {
     "defaultMessage": "Bitte melde dich an."
@@ -1274,6 +1331,9 @@
   "mStaIi": {
     "defaultMessage": "Adresse für KI-Programme"
   },
+  "mXDNyf": {
+    "defaultMessage": "Optional. Manche Anbieter bieten neben den Servern oben einen neueren Weg zur Mail; OwnBridge liest, ordnet und sendet dann darüber."
+  },
   "moB7q3": {
     "defaultMessage": "{address} ist keine Adresse von {mailbox}. Es wurde nichts gesendet."
   },
@@ -1301,11 +1361,17 @@
   "nWN7Bc": {
     "defaultMessage": "Jeder Bereich hat eine eigene Adresse für KI-Programme und legt fest, was sie mit seinen Konten tun dürfen."
   },
+  "ncG2qD": {
+    "defaultMessage": "Gib eine Adresse ein, die mit https:// beginnt."
+  },
   "nmpevl": {
     "defaultMessage": "Verwerfen"
   },
   "nrDToC": {
     "defaultMessage": "Der Server zum Empfangen von Mails, in der Hilfe deines Anbieters oft imap.…"
+  },
+  "nv0YYU": {
+    "defaultMessage": "Die Abwesenheitsnotiz einzuschalten braucht das Recht, an alle zu senden, weil sie jedem Absender antwortet, auch außerhalb der Organisation. Dieses Programm darf sie nur ausschalten; die Person kann es mit mehr Rechten neu verbinden."
   },
   "ny3jA8": {
     "defaultMessage": "Höchstens so viele verbundene Programme und Zugangsschlüssel"
@@ -1324,6 +1390,9 @@
   },
   "oM3yjO": {
     "defaultMessage": "Navigation öffnen"
+  },
+  "ohafUY": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}}: höchstens {max} Zeichen, ohne Zeilenumbrüche."
   },
   "opwSEd": {
     "defaultMessage": "{area}, {count}",
@@ -1356,6 +1425,9 @@
   "q7cD40": {
     "defaultMessage": "Noch sind keine Konten in diesem Bereich. Verbundene Programme können nichts tun, bis du eines hinzufügst."
   },
+  "qD5F5Y": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}}: Die Adresse muss mit https:// beginnen."
+  },
   "qDMFbz": {
     "defaultMessage": "Dein Passwort wurde geändert. Melde dich mit dem neuen an."
   },
@@ -1370,6 +1442,9 @@
   },
   "qVRqKK": {
     "defaultMessage": "Nach 90 Tagen"
+  },
+  "qdAGBY": {
+    "defaultMessage": "Teste die Verbindung, um zu sehen, was der Mailserver neben der Mail bietet."
   },
   "qj1uhz": {
     "defaultMessage": "Trennen"
@@ -1388,6 +1463,9 @@
   },
   "rsSUP3": {
     "defaultMessage": "Port"
+  },
+  "rw36zg": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}}: Das muss ausgefüllt sein."
   },
   "s2eld+": {
     "defaultMessage": "Nur lesen"
@@ -1409,6 +1487,9 @@
   },
   "sJOQwf": {
     "defaultMessage": "In der Hilfe deines Anbieters heißt sie vielleicht CardDAV-Adresse."
+  },
+  "sKNygA": {
+    "defaultMessage": "Geteilte Postfächer"
   },
   "sdGZkU": {
     "defaultMessage": "Programme per Anmeldung zu verbinden ist noch nicht möglich."
@@ -1449,9 +1530,6 @@
   "uROha2": {
     "defaultMessage": "Gib das Passwort noch einmal ein."
   },
-  "uXiso4": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Die Adresse muss mit https:// beginnen."
-  },
   "upyPc+": {
     "defaultMessage": "Keine Limits"
   },
@@ -1476,6 +1554,9 @@
   "v7s25K": {
     "defaultMessage": "Bitte melde dich an, um weiterzumachen."
   },
+  "v8mA9h": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}}: Der Port muss zwischen 1 und 65535 liegen."
+  },
   "vBc85H": {
     "defaultMessage": "Das lässt sich nicht rückgängig machen."
   },
@@ -1490,6 +1571,9 @@
   },
   "vk5GIs": {
     "defaultMessage": "{name} wurde hinzugefügt."
+  },
+  "vo2aS9": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}}: „{host}“ ist kein Servername."
   },
   "w0YwlA": {
     "defaultMessage": "Der Server zeigt ein anderes Zertifikat als das, dem du vertraut hast. Wenn du das nicht erwartet hast, vertrau ihm nicht."
@@ -1536,9 +1620,6 @@
   "xEeFRN": {
     "defaultMessage": "Einen Bereich geändert"
   },
-  "xWVfRb": {
-    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Diese Art der Sicherheit ist unbekannt."
-  },
   "xXbJso": {
     "defaultMessage": "Abmelden"
   },
@@ -1582,6 +1663,9 @@
     "defaultMessage": "OwnBridge",
     "description": "The product name"
   },
+  "yK9xPE": {
+    "defaultMessage": "Optional. Die Mail läuft über den Posteingangs- und Postausgangsserver."
+  },
   "yZ34uK": {
     "defaultMessage": "Diese Nachricht hat auch eine gestaltete Fassung, die mitgesendet wird. Hier steht nur ihr reiner Text."
   },
@@ -1596,6 +1680,9 @@
   },
   "ynCJUA": {
     "defaultMessage": "Fingerabdruck"
+  },
+  "yt2efR": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} jmap {Moderner Mailzugang} jmap_url {Adresse des modernen Mailzugangs} sieve {Server der Abwesenheitsnotiz} domain {Domain} other {{field}}} wurde geändert: Gib das Passwort noch einmal ein."
   },
   "yxguVq": {
     "defaultMessage": "Änderungen verwerfen"

@@ -1,9 +1,9 @@
 ---
 type: Core Concept
 title: Message and object ids
-description: Opaque ids that encode account, folder, UIDVALIDITY and UID (or calendar path and object name), so stale ids answer not found instead of naming another message.
-tags: [mcp, ids, imap, dav]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T18:00:00Z }
+description: Opaque ids that encode account, folder, UIDVALIDITY and UID (JMAP - the Email id; or calendar path and object name), so stale ids answer not found instead of naming another message.
+tags: [mcp, ids, imap, jmap, dav]
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T23:50:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -12,7 +12,12 @@ sources:
 
 # Shape
 
-* Messages: `<account address>/<base64url folder name>/<uidvalidity>/<uid>`.
+* Messages over IMAP: `<account address>/<base64url folder name>/<uidvalidity>/<uid>`.
+* Messages over JMAP: `<account address>/j/<Email id>` (the marker `j`
+  keeps them apart from IMAP ids; the Email id is 1 to 255 characters of
+  URL-safe base64, RFC 8620). JMAP keeps an Email's id when it moves or
+  its mailbox is renamed, so these ids stay valid where IMAP ids go stale
+  ([JMAP mail driver](/subsystems/jmap-driver.md)).
 * Events: `<account>/<b64url calendar path>/<b64url object name>[#<recurrence-id>]`.
 * Contacts follow the same pattern with the address book path.
 
@@ -34,6 +39,8 @@ Moving or copying between two accounts is not supported in this version.
 # Rules
 
 * Parsing ids is untrusted input: strict, length-capped, fuzz-tested.
+* Each mail driver owns the format after `<account address>/`
+  (`mailid` for IMAP, `jmapdriver.ParseID` for JMAP).
 * Changing the format breaks every id a program holds; treat it like a
   stored format.
 

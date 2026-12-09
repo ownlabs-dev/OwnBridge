@@ -23,6 +23,8 @@ import (
 	"github.com/ownlabs-dev/ownbridge/internal/bridge"
 	"github.com/ownlabs-dev/ownbridge/internal/control"
 	"github.com/ownlabs-dev/ownbridge/internal/mail"
+	"github.com/ownlabs-dev/ownbridge/internal/mail/imapdriver"
+	"github.com/ownlabs-dev/ownbridge/internal/mail/jmapdriver"
 	"github.com/ownlabs-dev/ownbridge/internal/mcpd"
 	"github.com/ownlabs-dev/ownbridge/internal/netguard"
 	"github.com/ownlabs-dev/ownbridge/internal/oauth"
@@ -139,7 +141,9 @@ func runServe(args []string, stderr io.Writer) error {
 	// the way out.
 	pool := imap.NewPool(imap.Dialer{Guard: guard})
 	defer pool.Close()
-	mailSvc := &mail.Service{Pool: pool, SMTPGuard: guard}
+	imapDriver := &imapdriver.Service{Pool: pool, SMTPGuard: guard}
+	// JMAP accounts: one signed-in client per account, kept in memory.
+	jmapDriver := &jmapdriver.Service{Guard: guard}
 
 	// OAuth for MCP programs needs the public address (issuer and the
 	// spaces' addresses); its plugin runs on control's sesam instance.
@@ -157,10 +161,17 @@ func runServe(args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	accounts := &bridge.Accounts{Control: svc, Guard: guard, Pool: pool}
+	// The mail drivers by protocol; an account whose protocol has none
+	// answers that its server does not offer the tools.
+	accounts := &bridge.Accounts{Control: svc, Guard: guard, Pool: pool,
+		Drivers: map[string]mail.Driver{mail.ProtocolIMAP: imapDriver, mail.ProtocolJMAP: jmapDriver}}
+	// The out-of-office reply of IMAP accounts: ManageSieve, tested with
+	// the account and used when the test found the vacation extension.
+	accounts.Vacation = bridge.ManageSieve
 	svc.OnAccountChanged(accounts.Forget)
-	svc.SetRemote(&bridge.Remote{Guard: guard})
-	svc.SetSender(&bridge.Sender{Mail: mailSvc, Accounts: accounts})
+	svc.OnAccountChanged(jmapDriver.Forget)
+	svc.SetRemote(&bridge.Remote{Guard: guard, Sieve: bridge.TestSieve, JMAP: bridge.TestJMAP, DiscoverJMAP: bridge.DiscoverJMAP})
+	svc.SetSender(&bridge.Sender{Accounts: accounts})
 	if code := svc.SetupCode(); code != "" {
 		// The only way to the first user: whoever can read this log runs
 		// the server anyway.
@@ -178,7 +189,7 @@ func runServe(args []string, stderr io.Writer) error {
 		TrustedProxies: trusted,
 		InsecureHTTP:   strings.HasPrefix(publicURL, "http://"),
 	}
-	mcpOpts := mcpd.Options{Control: svc, Backend: &mcpd.Backend{Mail: mailSvc, Accounts: accounts}, Version: version, ClientIP: apiSrv.ClientIP}
+	mcpOpts := mcpd.Options{Control: svc, Backend: &mcpd.Backend{Accounts: accounts}, Version: version, ClientIP: apiSrv.ClientIP}
 	oauthDone := make(chan struct{})
 	if oa != nil {
 		oa.Attach(svc, apiSrv.SessionSecret, apiSrv.ClientIP)

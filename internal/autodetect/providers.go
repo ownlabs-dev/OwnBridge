@@ -17,6 +17,9 @@ type provider struct {
 	imap, smtp remote.Endpoint // Username is filled in per address
 	caldav     string
 	carddav    string
+	// jmap is the JMAP session address ("" when the provider offers none
+	// or it is not known).
+	jmap string
 }
 
 func tlsEP(host string, port int) remote.Endpoint {
@@ -66,6 +69,9 @@ var providers = []provider{
 		smtp:    tlsEP("smtp.fastmail.com", 465),
 		caldav:  "https://caldav.fastmail.com/",
 		carddav: "https://carddav.fastmail.com/",
+		// Fastmail signs in to JMAP only with an API token (Bearer), see
+		// jmapTokenHosts.
+		jmap: "https://api.fastmail.com/jmap/session",
 	},
 	{
 		name:    "Posteo",
@@ -127,7 +133,7 @@ func byMX(host string) *provider {
 }
 
 func (p *provider) result(address, source string) Result {
-	r := Result{IMAP: p.imap, SMTP: p.smtp, CalDAVURL: p.caldav, CardDAVURL: p.carddav, Source: source}
+	r := Result{IMAP: p.imap, SMTP: p.smtp, CalDAVURL: p.caldav, CardDAVURL: p.carddav, JMAPURL: p.jmap, Source: source}
 	r.IMAP.Username = address
 	r.SMTP.Username = address
 	return r

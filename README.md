@@ -34,8 +34,11 @@ accounts of that space and only with the rights you gave it.
   you can narrow what they may do (read only, no sending).
 - **Same tools as OwnMail**: the mail tools have the names, inputs and
   outputs of [OwnMail](https://github.com/ownlabs-dev/ownmail)'s mailbox
-  MCP (without its out-of-office tools), so prompts and agents keep working
-  if you move your mail there.
+  MCP, so prompts and agents keep working if you move your mail there.
+- **Out-of-office reply, shared mailboxes and storage** where the mail
+  server offers them: programs can read and set the automatic reply
+  (ManageSieve), see the mailboxes others share with the account and how
+  full it is.
 - **Several people**: the first user is the administrator and invites
   others; nobody sees another person's accounts.
 
@@ -44,8 +47,9 @@ accounts of that space and only with the rights you gave it.
 - No sign-in with Google or Microsoft accounts (OAuth); accounts that need
   it (Gmail, Outlook.com, Microsoft 365) work only where the provider still
   offers app passwords.
-- No files (WebDAV), no out-of-office replies, no moving mail between two
-  accounts, no search index of its own: searches run on the mail server.
+- No files (WebDAV), no other mail filters than the out-of-office reply,
+  no moving mail between two accounts, no search index of its own:
+  searches run on the mail server.
 
 ## Quick start with Docker
 

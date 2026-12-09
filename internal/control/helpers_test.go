@@ -21,6 +21,8 @@ const testPassword = "S3cret-Account-Pa55word"
 type fakeRemote struct {
 	mu    sync.Mutex
 	tests []AccountTest
+	// caps are the capabilities every test finds.
+	caps Capabilities
 }
 
 func (f *fakeRemote) TestAccount(ctx context.Context, t AccountTest) (TestReport, error) {
@@ -30,8 +32,9 @@ func (f *fakeRemote) TestAccount(ctx context.Context, t AccountTest) (TestReport
 	n := 7
 	// A careless server repeats the password; control must scrub it.
 	return TestReport{
-		IMAP: TestResult{OK: true, Folders: &n, Detail: "LOGIN ok for " + t.IMAP.Password},
-		SMTP: TestResult{OK: false, Code: "auth_failed", Detail: "535 bad " + t.SMTP.Password},
+		IMAP:         TestResult{OK: true, Folders: &n, Detail: "LOGIN ok for " + t.IMAP.Password},
+		SMTP:         TestResult{OK: false, Code: "auth_failed", Detail: "535 bad " + t.SMTP.Password},
+		Capabilities: f.caps,
 	}, nil
 }
 

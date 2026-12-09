@@ -52,6 +52,54 @@ in-memory server, SMTP against a go-smtp server, CalDAV and CardDAV against
 go-webdav's server in `httptest`. A test that needs a real provider is
 never part of `go test ./...`.
 
+### End-to-end test
+
+`scripts/e2e.sh` runs OwnBridge against real mail servers and drives it
+with a real MCP client (the Go tests in `internal/e2e`, build tag `e2e`):
+
+```sh
+OWNMAIL_BIN=/path/to/ownmail scripts/e2e.sh
+```
+
+It builds OwnBridge with the web interface (or takes `OWNBRIDGE_BIN`),
+starts a local [OwnMail](https://github.com/ownlabs-dev/ownmail) with
+IMAP, submission and ManageSieve on free ports of 127.0.0.1, and runs:
+
+- `TestEndToEnd`: setup, an account with a self-signed certificate,
+  spaces, access keys, every mail, calendar and contact tool, confirm, and
+  OAuth.
+- `TestOutOfOfficeOwnMail`: the out-of-office server found by the
+  connection test, the tools and the rights they need, the reply turned on
+  through MCP and really sent by OwnMail when bob writes to alice, turned
+  off again, and a script written in another program left alone.
+- `TestDovecotSharedQuotaOutOfOffice`: with Docker running, its own Dovecot
+  container (`dovecot/dovecot:2.4.5` with
+  `internal/remote/imap/testdata/dovecot/dovecot.conf`, removed afterwards)
+  for shared mailboxes, quota and the out-of-office reply over ManageSieve.
+  Dovecot has no sending server there; the account's outgoing server is a
+  closed port, which only the connection test reports. Skipped without
+  Docker or with `E2E_DOVECOT=0`.
+
+- `TestJMAPOwnMail`: a JMAP account at the same OwnMail (its web address,
+  behind a TLS proxy the test starts), through the JMAP driver: connection
+  test and pin, search, read, flags, folders, copy, move, delete, drafts,
+  sending to bob and its arrival, reply, forward, one search across all
+  folders with a cursor, and the out-of-office reply. `E2E_OWNMAIL_JMAP=0`
+  skips it.
+- `TestJMAPStalwart`: the same against Stalwart (`stalwartlabs/stalwart:v1.2.4`
+  in Docker, started and removed by `scripts/stalwart-test.sh`), plus
+  quota in `list_mailboxes`. Only with `E2E_STALWART=1`:
+
+  ```sh
+  E2E_STALWART=1 OWNMAIL_BIN=/path/to/ownmail scripts/e2e.sh
+  ```
+
+`E2E_RUN` picks tests (`go test -run`), `E2E_KEEP=1` keeps the data
+directories and logs. The ManageSieve client and the IMAP shared-mailbox
+code have their own tests against real servers
+(`go test -tags e2e ./internal/remote/sieve/ ./internal/remote/imap/`; see
+the comments at the top of their e2e test files).
+
 ## Run it locally
 
 ```sh

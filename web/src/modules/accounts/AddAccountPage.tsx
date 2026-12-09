@@ -12,8 +12,9 @@ import { t } from '../../shared/i18n/index.ts'
 import { useMutation } from '../../shared/query/index.ts'
 import { hrefFor, navigate } from '../../shared/routing/index.ts'
 import { ArrowLeftIcon, CheckboxChoice, ChevronDownIcon, ErrorState, LoadingState, PageHeader, PasswordField, Section } from '../../shared/ui/index.ts'
-import { emptyForm, testPassed, toInput, validate, withDetected, type AccountForm, type FormErrors } from './accountForm.ts'
-import { ServerFields } from './ServerFields.tsx'
+import { emptyForm, SIEVE_PORT, testPassed, toInput, tokenNeeded, validate, withDetected, type AccountForm, type FormErrors } from './accountForm.ts'
+import { CapabilitiesList } from './CapabilitiesList.tsx'
+import { ServerFields, TokenField } from './ServerFields.tsx'
 import { TestResultsList } from './TestResultsList.tsx'
 
 type Step = 1 | 2 | 3
@@ -163,15 +164,17 @@ function ConnectionStep({ form, found, results, onChange, onResults, onBack, onD
   const [settingsOpen, setSettingsOpen] = useState(!found)
   const [failure, setFailure] = useState<string | null>(null)
   const test = useMutation({ mutationFn: testAccount })
-  const passed = testPassed(results)
+  const passed = testPassed(results, form.protocol)
 
   async function runTest() {
     const next = validate(form, true)
     setErrors(next)
-    if (Object.keys(next).length > 0) {
+    // The access token is asked for above the settings; only other mistakes open them.
+    if (Object.keys(next).some((key) => key !== 'jmapPassword')) {
       setSettingsOpen(true)
       return
     }
+    if (next.jmapPassword) return
     setFailure(null)
     try {
       onResults(await test.mutateAsync(toInput(form)))
@@ -186,6 +189,8 @@ function ConnectionStep({ form, found, results, onChange, onResults, onBack, onD
     smtp: `${form.smtp.host}:${form.smtp.port}`,
     caldav: form.calendar_url,
     carddav: form.contacts_url,
+    jmap: form.jmapUrl,
+    sieve: `${form.sieveHost || form.imap.host}:${form.sievePort || SIEVE_PORT}`,
   }
 
   return (
@@ -203,9 +208,25 @@ function ConnectionStep({ form, found, results, onChange, onResults, onBack, onD
           <dd>{form.imap.host ? hosts.imap : '—'}</dd>
           <dt>{t({ defaultMessage: 'Outgoing mail server' })}</dt>
           <dd>{form.smtp.host ? hosts.smtp : '—'}</dd>
+          <dt>{t({ defaultMessage: 'Modern mail access' })}</dt>
+          <dd>{form.protocol === 'jmap' ? t({ defaultMessage: 'Used' }) : t({ defaultMessage: 'Not used' })}</dd>
           <dt>{t({ defaultMessage: 'Calendars and contacts' })}</dt>
           <dd>{form.dav ? t({ defaultMessage: 'Used' }) : t({ defaultMessage: 'Not used' })}</dd>
         </dl>
+        {found && form.protocol === 'jmap' ? (
+          <p className="muted">{t({ defaultMessage: 'Your provider offers a modern mail access. OwnBridge uses it for reading, organising and sending, and the servers above as well where needed.' })}</p>
+        ) : null}
+        {tokenNeeded(form) ? (
+          <TokenField
+            form={form}
+            error={errors.jmapPassword}
+            autoFocus
+            onChange={(next) => {
+              onChange(next)
+              setErrors({})
+            }}
+          />
+        ) : null}
         <Collapsible className="server-settings" open={settingsOpen} onOpenChange={setSettingsOpen}>
           <CollapsibleTrigger>
             {t({ defaultMessage: 'Change server settings' })}
@@ -215,6 +236,7 @@ function ConnectionStep({ form, found, results, onChange, onResults, onBack, onD
             <ServerFields
               form={form}
               errors={errors}
+              tokenShown
               onChange={(next) => {
                 onChange(next)
                 setErrors({})
@@ -231,7 +253,17 @@ function ConnectionStep({ form, found, results, onChange, onResults, onBack, onD
         ) : null}
         {test.isPending ? <LoadingState label={t({ defaultMessage: 'Testing the connection…' })} /> : null}
         {results && !test.isPending ? (
-          <TestResultsList results={results} hosts={hosts} pins={form.pins} onTrust={(pin, fingerprint) => onChange({ ...form, pins: { ...form.pins, [pin]: fingerprint } }, true)} />
+          <>
+            <TestResultsList
+              results={results}
+              hosts={hosts}
+              pins={form.pins}
+              protocol={form.protocol}
+              onTrust={(pin, fingerprint) => onChange({ ...form, pins: { ...form.pins, [pin]: fingerprint } }, true)}
+            />
+            <h3 className="capabilities-heading">{t({ defaultMessage: 'What the mail server offers' })}</h3>
+            <CapabilitiesList capabilities={results.capabilities} />
+          </>
         ) : null}
         {!results && !test.isPending ? <p className="muted">{t({ defaultMessage: 'Test the connection before you continue.' })}</p> : null}
       </Section>

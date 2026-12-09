@@ -1,4 +1,4 @@
-import type { Account, TestPart } from '../../shared/bridge/index.ts'
+import type { Account, Capabilities, TestPart } from '../../shared/bridge/index.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { checkText } from '../../shared/servertexts/index.ts'
 
@@ -12,7 +12,20 @@ export function partText(part: TestPart): string {
       return t({ defaultMessage: 'Calendars' })
     case 'carddav':
       return t({ defaultMessage: 'Contacts' })
+    case 'jmap':
+      return t({ defaultMessage: 'Modern mail access' })
+    case 'sieve':
+      return t({ defaultMessage: 'Out-of-office reply' })
   }
+}
+
+// What an account's servers may offer besides mail, in the order shown, with their names for people.
+export function capabilityItems(caps: Capabilities | undefined): { key: string; label: string; on: boolean }[] {
+  return [
+    { key: 'out_of_office', label: t({ defaultMessage: 'Out-of-office reply' }), on: Boolean(caps?.out_of_office) },
+    { key: 'shared', label: t({ defaultMessage: 'Shared mailboxes' }), on: Boolean(caps?.shared) },
+    { key: 'quota', label: t({ defaultMessage: 'Storage used' }), on: Boolean(caps?.quota) },
+  ]
 }
 
 // What a test found, in the words of the part: mail folders, calendars or address books.

@@ -1,4 +1,4 @@
-package mail
+package imapdriver
 
 import (
 	"bytes"
@@ -17,6 +17,7 @@ import (
 	"github.com/emersion/go-sasl"
 	gosmtp "github.com/emersion/go-smtp"
 
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/remote"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/imap"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/remotetest"
@@ -46,6 +47,31 @@ func (s plainSession) Copy(set goimap.NumSet, dest string) (*goimap.CopyData, er
 	return nil, err
 }
 
+// otherUsers is the namespace of other users' folders the full test
+// server announces (imapmemserver keeps them as ordinary folders).
+const otherUsers = "Other Users/"
+
+// nsSession is imapmemserver's session with other users' namespace.
+type nsSession struct {
+	*imapmemserver.UserSession
+	user *imapmemserver.User
+}
+
+func (s *nsSession) Login(username, password string) error {
+	if err := s.user.Login(username, password); err != nil {
+		return err
+	}
+	s.UserSession = imapmemserver.NewUserSession(s.user)
+	return nil
+}
+
+func (s *nsSession) Namespace() (*goimap.NamespaceData, error) {
+	return &goimap.NamespaceData{
+		Personal: []goimap.NamespaceDescriptor{{Delim: '/'}},
+		Other:    []goimap.NamespaceDescriptor{{Prefix: otherUsers, Delim: '/'}},
+	}, nil
+}
+
 type imapServer struct {
 	cert remotetest.Cert
 	port int
@@ -53,8 +79,9 @@ type imapServer struct {
 }
 
 // startIMAP runs an in-memory IMAP server over TLS. full: MOVE, UIDPLUS
-// and NAMESPACE; otherwise plain IMAP4rev1 without them (and without
-// APPENDUID and COPYUID).
+// and NAMESPACE (with other users' folders below "Other Users/");
+// otherwise plain IMAP4rev1 without them (and without APPENDUID and
+// COPYUID).
 func startIMAP(t *testing.T, full bool, folders ...string) *imapServer {
 	t.Helper()
 	ts := &imapServer{cert: remotetest.SelfSigned(t)}
@@ -75,7 +102,7 @@ func startIMAP(t *testing.T, full bool, folders ...string) *imapServer {
 	opts := &imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
 			if full {
-				return mem.NewSession(), nil, nil
+				return &nsSession{user: ts.user}, nil, nil
 			}
 			return plainSession{mem.NewSession()}, nil, nil
 		},
@@ -228,7 +255,7 @@ type env struct {
 	imap *imapServer
 	smtp *smtpServer
 	svc  *Service
-	acc  *Account
+	acc  *mail.Account
 }
 
 var stdFolders = []string{"Sent", "Drafts", "Trash", "Junk", "Archive"}
@@ -242,9 +269,9 @@ func newEnv(t *testing.T, full bool, folders ...string) *env {
 	pool := imap.NewPool(imap.Dialer{Guard: remotetest.Guard(), Timeout: 10 * time.Second})
 	t.Cleanup(pool.Close)
 	e.svc = &Service{Pool: pool, SMTPGuard: remotetest.Guard()}
-	e.acc = &Account{
+	e.acc = &mail.Account{
 		ID: "acc-1", Address: "Ann@Example.org", DisplayName: "Ann Example",
-		Identities: []string{"Ann Work <ann@work.example>"}, SentCopy: SentCopyAuto,
+		Identities: []string{"Ann Work <ann@work.example>"}, SentCopy: mail.SentCopyAuto,
 		IMAP: func(context.Context) (remote.Creds, error) { return e.imap.creds(), nil },
 		SMTP: func(context.Context) (remote.Creds, error) { return e.smtp.creds(), nil },
 	}

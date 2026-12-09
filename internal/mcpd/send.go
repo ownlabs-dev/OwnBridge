@@ -51,7 +51,7 @@ type sentOut struct {
 // attachments decodes the attachments of a tool call, within the size
 // sending allows. Attachments of existing messages must be in the account
 // the message is sent from.
-func (t *tools) attachments(ctx context.Context, c call, g *control.AccountGrant, ma *mail.Account, in []attachmentInput) ([]compose.OutAttachment, error) {
+func (t *tools) attachments(ctx context.Context, c call, g *control.AccountGrant, mb mail.Backend, in []attachmentInput) ([]compose.OutAttachment, error) {
 	const max = int64(compose.MaxAttachmentBytes)
 	var out []compose.OutAttachment
 	var total int64
@@ -68,7 +68,7 @@ func (t *tools) attachments(ctx context.Context, c call, g *control.AccountGrant
 			if og.AccountID != g.AccountID {
 				return nil, plainError(fmt.Sprintf("attachment %d: the message must be in the account the message is sent from", i+1))
 			}
-			ad, err := t.o.Backend.Mail.Attachment(ctx, ma, a.MessageID, a.Index)
+			ad, err := mb.Attachment(ctx, a.MessageID, a.Index)
 			if err != nil {
 				return nil, err
 			}
@@ -100,7 +100,7 @@ func (t *tools) attachments(ctx context.Context, c call, g *control.AccountGrant
 // sendReq is a message to send from account g.
 type sendReq struct {
 	g           *control.AccountGrant
-	ma          *mail.Account
+	mb          mail.Backend
 	draft       compose.Draft
 	attachments []compose.OutAttachment
 	opts        mail.DeliverOpts
@@ -110,7 +110,7 @@ type sendReq struct {
 // send policy and counts those not on the allowlist, then sends it, or
 // queues it for the person when the space asks for confirmation.
 func (t *tools) send(ctx context.Context, c call, req sendReq) (sentOut, error) {
-	p, err := t.o.Backend.Mail.Prepare(ctx, req.ma, mail.SendRequest{Draft: req.draft, Attachments: req.attachments})
+	p, err := req.mb.Prepare(ctx, mail.SendRequest{Draft: req.draft, Attachments: req.attachments})
 	if err != nil {
 		return sentOut{}, err
 	}
@@ -143,7 +143,7 @@ func (t *tools) send(ctx context.Context, c call, req sendReq) (sentOut, error) 
 		return sentOut{}, err
 	}
 	req.opts.NoChanges = !req.g.Organise
-	s, err := t.o.Backend.Mail.Deliver(ctx, req.ma, p, req.opts)
+	s, err := req.mb.Deliver(ctx, p, req.opts)
 	done(err == nil)
 	if err != nil {
 		return sentOut{}, err
@@ -152,16 +152,16 @@ func (t *tools) send(ctx context.Context, c call, req sendReq) (sentOut, error) 
 }
 
 // sender returns the account to send from, if the program may send there.
-func (t *tools) sender(ctx context.Context, c call, mailbox string) (*control.AccountGrant, *mail.Account, error) {
+func (t *tools) sender(ctx context.Context, c call, mailbox string) (*control.AccountGrant, mail.Backend, error) {
 	g, err := c.acc.MaySend(mailbox)
 	if err != nil {
 		return nil, nil, err
 	}
-	ma, err := t.mailAccount(ctx, g)
+	mb, err := t.mailBackend(ctx, g)
 	if err != nil {
 		return nil, nil, err
 	}
-	return g, ma, nil
+	return g, mb, nil
 }
 
 func (t *tools) registerSend(s *sdk.Server) {
@@ -190,17 +190,17 @@ func (t *tools) registerSend(s *sdk.Server) {
 				mailbox = g.Address
 			}
 		}
-		g, ma, err := t.sender(ctx, c, mailbox)
+		g, mb, err := t.sender(ctx, c, mailbox)
 		if err != nil {
 			return sentOut{}, err
 		}
-		atts, err := t.attachments(ctx, c, g, ma, in.Attachments)
+		atts, err := t.attachments(ctx, c, g, mb, in.Attachments)
 		if err != nil {
 			return sentOut{}, err
 		}
 		d := compose.Draft{From: in.From, To: in.To, Cc: in.Cc, Bcc: in.Bcc, Subject: in.Subject, Text: in.Text, HTML: in.HTML}
 		if in.DraftID != "" && len(in.To)+len(in.Cc)+len(in.Bcc) == 0 && in.Subject == "" && in.Text == "" && in.HTML == "" && len(atts) == 0 {
-			saved, savedAtts, err := t.o.Backend.Mail.DraftContent(ctx, ma, in.DraftID)
+			saved, savedAtts, err := mb.DraftContent(ctx, in.DraftID)
 			if err != nil {
 				return sentOut{}, err
 			}
@@ -209,7 +209,7 @@ func (t *tools) registerSend(s *sdk.Server) {
 			}
 			d, atts = saved, savedAtts
 		}
-		return t.send(ctx, c, sendReq{g: g, ma: ma, draft: d, attachments: atts, opts: mail.DeliverOpts{DraftID: in.DraftID}})
+		return t.send(ctx, c, sendReq{g: g, mb: mb, draft: d, attachments: atts, opts: mail.DeliverOpts{DraftID: in.DraftID}})
 	})
 
 	type replyInput struct {
@@ -233,15 +233,15 @@ func (t *tools) registerSend(s *sdk.Server) {
 		if err != nil {
 			return sentOut{}, err
 		}
-		g, ma, err := t.sender(ctx, c, og.Address)
+		g, mb, err := t.sender(ctx, c, og.Address)
 		if err != nil {
 			return sentOut{}, err
 		}
-		d, err := t.o.Backend.Mail.Reply(ctx, ma, in.ID, in.ReplyAll)
+		d, err := mb.Reply(ctx, in.ID, in.ReplyAll)
 		if err != nil {
 			return sentOut{}, err
 		}
-		atts, err := t.attachments(ctx, c, g, ma, in.Attachments)
+		atts, err := t.attachments(ctx, c, g, mb, in.Attachments)
 		if err != nil {
 			return sentOut{}, err
 		}
@@ -249,7 +249,7 @@ func (t *tools) registerSend(s *sdk.Server) {
 		d.HTML, d.From = in.HTML, in.From
 		d.Cc = append(d.Cc, in.Cc...)
 		d.Bcc = in.Bcc
-		return t.send(ctx, c, sendReq{g: g, ma: ma, draft: d, attachments: atts, opts: mail.DeliverOpts{Answered: in.ID}})
+		return t.send(ctx, c, sendReq{g: g, mb: mb, draft: d, attachments: atts, opts: mail.DeliverOpts{Answered: in.ID}})
 	})
 
 	type forwardInput struct {
@@ -271,20 +271,20 @@ func (t *tools) registerSend(s *sdk.Server) {
 		if err != nil {
 			return sentOut{}, err
 		}
-		g, ma, err := t.sender(ctx, c, og.Address)
+		g, mb, err := t.sender(ctx, c, og.Address)
 		if err != nil {
 			return sentOut{}, err
 		}
-		d, orig, err := t.o.Backend.Mail.Forward(ctx, ma, in.ID)
+		d, orig, err := mb.Forward(ctx, in.ID)
 		if err != nil {
 			return sentOut{}, err
 		}
-		atts, err := t.attachments(ctx, c, g, ma, in.Attachments)
+		atts, err := t.attachments(ctx, c, g, mb, in.Attachments)
 		if err != nil {
 			return sentOut{}, err
 		}
 		d.To, d.Cc, d.Bcc, d.Text, d.From = in.To, in.Cc, in.Bcc, in.Text, in.From
-		return t.send(ctx, c, sendReq{g: g, ma: ma, draft: d, attachments: append([]compose.OutAttachment{orig}, atts...),
+		return t.send(ctx, c, sendReq{g: g, mb: mb, draft: d, attachments: append([]compose.OutAttachment{orig}, atts...),
 			opts: mail.DeliverOpts{Forwarded: in.ID}})
 	})
 }

@@ -30,7 +30,7 @@ mail within the rights you gave it (see [Mail content](#mail-content-is-data)).
   older backups once no backup holds that key any more.
 - The names under which values are sealed (`"ownbridge user key\x00" +
   user id`, `"ownbridge account secret\x00" + account id + "\x00" +
-  imap|smtp|dav`, `"ownbridge pending send\x00" + id`) never change; a
+  imap|smtp|dav|jmap`, `"ownbridge pending send\x00" + id`) never change; a
   change would make every stored value unreadable.
 - The account's id is part of what is sealed: a sealed password copied to
   another account's row does not open.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
+	"reflect"
 	"strings"
 	"time"
 
@@ -47,21 +49,50 @@ type DAVInput struct {
 	User        string `json:"user"`
 }
 
-// Pins are pinned certificate fingerprints per server ("" for none).
-type Pins struct {
-	IMAP string `json:"imap"`
-	SMTP string `json:"smtp"`
-	DAV  string `json:"dav"`
+// JMAPInput is the JMAP server as people enter it: its session address
+// ("" = none). It signs in with the IMAP user name. Token tells that the
+// server takes only an access token made at the provider (the address
+// lookup's jmap_token), so the web interface asks for that.
+type JMAPInput struct {
+	URL   string `json:"url"`
+	Token bool   `json:"token"`
 }
 
-// PasswordsInput are new passwords. On create IMAP is required and SMTP
-// and DAV nil or "" mean "the same as IMAP". On change nil keeps the
-// stored one, "" turns SMTP or DAV back to "the same as IMAP".
+// SieveInput is the server of the out-of-office reply (ManageSieve) as
+// people enter it: "" and 0 mean the IMAP host and port 4190. It signs in
+// with the IMAP user name and password.
+type SieveInput struct {
+	Host string `json:"host"`
+	Port int    `json:"port"`
+}
+
+// Pins are pinned certificate fingerprints per server ("" for none).
+type Pins struct {
+	IMAP  string `json:"imap"`
+	SMTP  string `json:"smtp"`
+	DAV   string `json:"dav"`
+	JMAP  string `json:"jmap"`
+	Sieve string `json:"sieve"`
+}
+
+// PasswordsInput are new passwords. On create IMAP is required and SMTP,
+// DAV and JMAP nil or "" mean "the same as IMAP". On change nil keeps the
+// stored one, "" turns SMTP, DAV or JMAP back to "the same as IMAP".
 type PasswordsInput struct {
 	IMAP *string `json:"imap,omitempty"`
 	SMTP *string `json:"smtp,omitempty"`
 	DAV  *string `json:"dav,omitempty"`
+	JMAP *string `json:"jmap,omitempty"`
 }
+
+// Protocols of an account: which way OwnBridge works with its mail.
+const (
+	ProtocolIMAP = store.ProtocolIMAP
+	ProtocolJMAP = store.ProtocolJMAP
+)
+
+// DefaultSievePort is ManageSieve's port (RFC 5804).
+const DefaultSievePort = 4190
 
 // Identity is a further sender address of an account.
 type Identity struct {
@@ -71,13 +102,17 @@ type Identity struct {
 
 // AccountInput is an account as people enter it. Spaces is only read on
 // create: the spaces (kind all or custom) the account joins, read only.
+// Protocol "" is ProtocolIMAP; ProtocolJMAP needs JMAP.URL.
 type AccountInput struct {
 	Name         string         `json:"name"`
 	Address      string         `json:"address"`
 	DisplayName  string         `json:"display_name"`
+	Protocol     string         `json:"protocol"`
 	IMAP         EndpointInput  `json:"imap"`
 	SMTP         EndpointInput  `json:"smtp"`
 	DAV          DAVInput       `json:"dav"`
+	JMAP         JMAPInput      `json:"jmap"`
+	Sieve        SieveInput     `json:"sieve"`
 	Pins         Pins           `json:"pins"`
 	Passwords    PasswordsInput `json:"passwords"`
 	SentCopy     string         `json:"sent_copy"`
@@ -107,12 +142,30 @@ type DAVView struct {
 	Pin         string `json:"pin"`
 }
 
-// SecretsSet tells which passwords are stored. SMTP and DAV false mean
-// the IMAP password is used for them.
+// JMAPView is the JMAP server as callers see it; Token as in JMAPInput.
+type JMAPView struct {
+	URL    string `json:"url"`
+	Pinned bool   `json:"pinned"`
+	Pin    string `json:"pin"`
+	Token  bool   `json:"token"`
+}
+
+// SieveView is the out-of-office server as callers see it: Host "" and
+// Port 0 mean the IMAP host and port 4190.
+type SieveView struct {
+	Host   string `json:"host"`
+	Port   int    `json:"port"`
+	Pinned bool   `json:"pinned"`
+	Pin    string `json:"pin"`
+}
+
+// SecretsSet tells which passwords are stored. SMTP, DAV and JMAP false
+// mean the IMAP password is used for them.
 type SecretsSet struct {
 	IMAP bool `json:"imap"`
 	SMTP bool `json:"smtp"`
 	DAV  bool `json:"dav"`
+	JMAP bool `json:"jmap"`
 }
 
 // Account is what callers see of an account: never a password.
@@ -121,9 +174,12 @@ type Account struct {
 	Name         string       `json:"name"`
 	Address      string       `json:"address"`
 	DisplayName  string       `json:"display_name"`
+	Protocol     string       `json:"protocol"`
 	IMAP         EndpointView `json:"imap"`
 	SMTP         EndpointView `json:"smtp"`
 	DAV          DAVView      `json:"dav"`
+	JMAP         JMAPView     `json:"jmap"`
+	Sieve        SieveView    `json:"sieve"`
 	Has          SecretsSet   `json:"has"`
 	SentCopy     string       `json:"sent_copy"`
 	SentFolder   string       `json:"sent_folder"`
@@ -133,6 +189,8 @@ type Account struct {
 	CreatedAt    time.Time    `json:"created_at"`
 	CheckedAt    *time.Time   `json:"checked_at"`
 	CheckCode    string       `json:"check_code"`
+	// Capabilities are what the last connection test found.
+	Capabilities Capabilities `json:"capabilities"`
 	// SpaceID, SpaceSlug and SpaceURL are the account's own space.
 	SpaceID   string `json:"space_id"`
 	SpaceSlug string `json:"space_slug"`
@@ -148,9 +206,13 @@ func (s *Service) accountView(acc store.Account, sp store.Space) Account {
 		ID: acc.ID, Name: acc.Name, Address: acc.Address, DisplayName: acc.DisplayName,
 		IMAP: endpointView(acc.IMAP), SMTP: endpointView(acc.SMTP),
 		DAV:      DAVView{CalendarURL: acc.DAV.CalendarURL, ContactsURL: acc.DAV.ContactsURL, User: acc.DAV.User, Pinned: acc.DAV.Pin != "", Pin: acc.DAV.Pin},
-		Has:      SecretsSet{IMAP: acc.SecretIMAP != "", SMTP: acc.SecretSMTP != "", DAV: acc.SecretDAV != ""},
+		Protocol: acc.Protocol,
+		JMAP:     JMAPView{URL: acc.JMAP.URL, Pinned: acc.JMAP.Pin != "", Pin: acc.JMAP.Pin, Token: acc.JMAP.Token},
+		Sieve:    SieveView{Host: acc.Sieve.Host, Port: acc.Sieve.Port, Pinned: acc.Sieve.Pin != "", Pin: acc.Sieve.Pin},
+		Has:      SecretsSet{IMAP: acc.SecretIMAP != "", SMTP: acc.SecretSMTP != "", DAV: acc.SecretDAV != "", JMAP: acc.SecretJMAP != ""},
 		SentCopy: acc.SentCopy, SentFolder: acc.SentFolder, DraftsFolder: acc.DraftsFolder, TrashFolder: acc.TrashFolder,
 		Identities: []Identity{}, CreatedAt: acc.CreatedAt, CheckedAt: acc.CheckedAt, CheckCode: acc.CheckCode,
+		Capabilities: capabilitiesOf(acc.Capabilities),
 	}
 	for _, id := range acc.Identities {
 		v.Identities = append(v.Identities, Identity{Address: id.Address, DisplayName: id.DisplayName})
@@ -168,7 +230,10 @@ func inputOf(acc store.Account) AccountInput {
 		IMAP:     EndpointInput{Host: acc.IMAP.Host, Port: acc.IMAP.Port, TLS: acc.IMAP.TLS, User: acc.IMAP.User},
 		SMTP:     EndpointInput{Host: acc.SMTP.Host, Port: acc.SMTP.Port, TLS: acc.SMTP.TLS, User: acc.SMTP.User},
 		DAV:      DAVInput{CalendarURL: acc.DAV.CalendarURL, ContactsURL: acc.DAV.ContactsURL, User: acc.DAV.User},
-		Pins:     Pins{IMAP: acc.IMAP.Pin, SMTP: acc.SMTP.Pin, DAV: acc.DAV.Pin},
+		Protocol: acc.Protocol,
+		JMAP:     JMAPInput{URL: acc.JMAP.URL, Token: acc.JMAP.Token},
+		Sieve:    SieveInput{Host: acc.Sieve.Host, Port: acc.Sieve.Port},
+		Pins:     Pins{IMAP: acc.IMAP.Pin, SMTP: acc.SMTP.Pin, DAV: acc.DAV.Pin, JMAP: acc.JMAP.Pin, Sieve: acc.Sieve.Pin},
 		SentCopy: acc.SentCopy, SentFolder: acc.SentFolder, DraftsFolder: acc.DraftsFolder, TrashFolder: acc.TrashFolder,
 		Identities: []Identity{},
 	}
@@ -246,6 +311,39 @@ func validAccount(in AccountInput) (store.Account, error) {
 		if acc.DAV.Pin, err = validPin(in.Pins.DAV, "dav"); err != nil {
 			return acc, err
 		}
+	}
+	switch acc.Protocol = strings.ToLower(strings.TrimSpace(in.Protocol)); acc.Protocol {
+	case "":
+		acc.Protocol = ProtocolIMAP
+	case ProtocolIMAP, ProtocolJMAP:
+	default:
+		return acc, coded(Invalid, "protocol_invalid", `the way to reach the mail must be "imap" or "jmap"`)
+	}
+	if acc.JMAP.URL, err = validDAVURL(in.JMAP.URL, "jmap_url"); err != nil {
+		return acc, err
+	}
+	if acc.Protocol == ProtocolJMAP && acc.JMAP.URL == "" {
+		return acc, coded(Invalid, "field_required", "{field} is required", "field", "jmap_url")
+	}
+	if acc.JMAP.URL != "" {
+		if acc.JMAP.Pin, err = validPin(in.Pins.JMAP, "jmap"); err != nil {
+			return acc, err
+		}
+		acc.JMAP.Token = in.JMAP.Token
+	}
+	if h := strings.TrimSpace(in.Sieve.Host); h != "" {
+		if acc.Sieve.Host, err = validHost(h, "sieve"); err != nil {
+			return acc, err
+		}
+	}
+	if in.Sieve.Port != 0 {
+		if err := validPort(in.Sieve.Port, "sieve"); err != nil {
+			return acc, err
+		}
+		acc.Sieve.Port = in.Sieve.Port
+	}
+	if acc.Sieve.Pin, err = validPin(in.Pins.Sieve, "sieve"); err != nil {
+		return acc, err
 	}
 	switch acc.SentCopy = strings.TrimSpace(in.SentCopy); acc.SentCopy {
 	case "":
@@ -325,6 +423,28 @@ func sameDAV(a, b store.DAV) bool {
 	return davSet(a) && a.CalendarURL == b.CalendarURL && a.ContactsURL == b.ContactsURL && a.User == b.User
 }
 
+// jmapSet tells whether a has a JMAP server.
+func jmapSet(a store.Account) bool { return a.JMAP.URL != "" }
+
+// sameJMAP is sameServer for JMAP: the same session address and user (and
+// set at all).
+func sameJMAP(a, b store.Account) bool {
+	return jmapSet(a) && a.JMAP.URL == b.JMAP.URL && a.IMAP.User == b.IMAP.User
+}
+
+// sieveServer is the ManageSieve server of a, which signs in with the
+// IMAP user and password: the IMAP host and port 4190 unless set.
+func sieveServer(a store.Account) store.Endpoint {
+	e := store.Endpoint{Host: a.Sieve.Host, Port: a.Sieve.Port, TLS: TLSStartTLS, User: a.IMAP.User, Pin: a.Sieve.Pin}
+	if e.Host == "" {
+		e.Host = a.IMAP.Host
+	}
+	if e.Port == 0 {
+		e.Port = DefaultSievePort
+	}
+	return e
+}
+
 // sealPasswords sets the secrets of acc (whose ID is set): from pw where
 // given, else kept from old (nil on create).
 //
@@ -335,9 +455,11 @@ func sameDAV(a, b store.DAV) bool {
 // "the same as IMAP" needs the IMAP password typed again unless that kind
 // already used IMAP's password with an unchanged server. Otherwise a
 // stolen session could point SMTP at its own server in one request and
-// switch it to IMAP's password in the next.
+// switch it to IMAP's password in the next. JMAP is handled like SMTP;
+// the out-of-office server (ManageSieve) always uses the IMAP password, so
+// moving it to another server needs the IMAP password typed again.
 func (s *Service) sealPasswords(ub *secrets.UserBox, acc *store.Account, old *store.Account, pw PasswordsInput) error {
-	for _, p := range []*string{pw.IMAP, pw.SMTP, pw.DAV} {
+	for _, p := range []*string{pw.IMAP, pw.SMTP, pw.DAV, pw.JMAP} {
 		if p != nil {
 			if err := validSecret(*p); err != nil {
 				return err
@@ -366,9 +488,12 @@ func (s *Service) sealPasswords(ub *secrets.UserBox, acc *store.Account, old *st
 	default:
 		acc.SecretIMAP = old.SecretIMAP
 	}
+	if old != nil && !typed(pw.IMAP) && !sameServer(sieveServer(*old), sieveServer(*acc)) {
+		return errPasswordForNewServer("sieve")
+	}
 	if old == nil {
-		// Created: SMTP and DAV have their own typed password or the IMAP
-		// password typed with them.
+		// Created: SMTP, DAV and JMAP have their own typed password or the
+		// IMAP password typed with them.
 		if typed(pw.SMTP) {
 			if acc.SecretSMTP, err = seal(secrets.KindSMTP, *pw.SMTP); err != nil {
 				return err
@@ -376,6 +501,11 @@ func (s *Service) sealPasswords(ub *secrets.UserBox, acc *store.Account, old *st
 		}
 		if typed(pw.DAV) {
 			if acc.SecretDAV, err = seal(secrets.KindDAV, *pw.DAV); err != nil {
+				return err
+			}
+		}
+		if typed(pw.JMAP) && jmapSet(*acc) {
+			if acc.SecretJMAP, err = seal(secrets.KindJMAP, *pw.JMAP); err != nil {
 				return err
 			}
 		}
@@ -409,6 +539,9 @@ func (s *Service) sealPasswords(ub *secrets.UserBox, acc *store.Account, old *st
 		return err
 	}
 	if acc.SecretDAV, err = other(pw.DAV, secrets.KindDAV, old.SecretDAV, sameDAV(old.DAV, acc.DAV), davSet(acc.DAV), "dav"); err != nil {
+		return err
+	}
+	if acc.SecretJMAP, err = other(pw.JMAP, secrets.KindJMAP, old.SecretJMAP, sameJMAP(*old, *acc), jmapSet(*acc), "jmap"); err != nil {
 		return err
 	}
 	return nil
@@ -556,17 +689,17 @@ func (s *Service) UpdateAccount(ctx context.Context, a Actor, id string, in Acco
 		return Account{}, err
 	}
 	acc.ID, acc.UserID = old.ID, old.UserID
+	dropStalePins(&acc, old)
 	if err := s.sealPasswords(ub, &acc, &old, in.Passwords); err != nil {
 		return Account{}, err
 	}
-	updated, err := s.store.UpdateAccount(ctx, a.UserID, acc)
+	updated, err := s.store.UpdateAccount(ctx, a.UserID, acc, serversChanged(old, acc))
 	if errors.Is(err, store.ErrNotFound) {
 		return Account{}, errAccountNotFound
 	}
 	if err != nil {
 		return Account{}, storeError(err)
 	}
-	updated.CheckedAt, updated.CheckCode = old.CheckedAt, old.CheckCode
 	s.accountChanged(updated.ID)
 	s.record(ctx, a, "account.update", updated.Address, "")
 	spaces, err := s.accountSpaces(ctx, a.UserID)
@@ -637,6 +770,7 @@ func (s *Service) TestAccount(ctx context.Context, a Actor, in TestAccountInput)
 		}
 		old = &o
 		acc.ID = o.ID
+		dropStalePins(&acc, o)
 	} else {
 		// Sealed only for this test and dropped afterwards.
 		acc.ID = store.NewID()
@@ -664,12 +798,68 @@ func (s *Service) TestAccount(ctx context.Context, a Actor, in TestAccountInput)
 		return TestReport{}, coded(Unavailable, "test_failed", "the connection test could not be run; try again")
 	}
 	rep = scrubReport(rep, t)
-	if old != nil {
-		if err := s.store.SetAccountCheck(ctx, old.ID, s.now(), rep.firstFailure()); err != nil {
+	// The result is the account's only when the stored settings were
+	// tested: a test of changed, unsaved settings (another server, user,
+	// pin or password) says nothing about what is stored, and keeping its
+	// capabilities would offer tools the stored account may not have.
+	if old != nil && s.testsStored(ub, *old, t) {
+		if err := s.store.SetAccountCheck(ctx, old.ID, s.now(), rep.firstFailure(acc.Protocol), rep.Capabilities.names()); err != nil {
 			slog.Warn("could not keep the result of a connection test", "err", err)
 		}
 	}
 	return rep, nil
+}
+
+// testsStored tells whether t is exactly what a test of the stored
+// account old would check: the same servers, users, pins and passwords.
+func (s *Service) testsStored(ub *secrets.UserBox, old store.Account, t AccountTest) bool {
+	stored, err := s.testOf(ub, old)
+	return err == nil && reflect.DeepEqual(stored, t)
+}
+
+// serversChanged tells whether a server setting of the account changed
+// (the way mail is reached, a host, port, TLS mode, user or address of
+// IMAP, SMTP, calendars and contacts, JMAP or ManageSieve; not pins or
+// passwords): what the last connection test found is then not known for
+// the new settings.
+func serversChanged(old, acc store.Account) bool {
+	unpinned := func(e store.Endpoint) store.Endpoint { e.Pin = ""; return e }
+	return old.Protocol != acc.Protocol ||
+		unpinned(old.IMAP) != unpinned(acc.IMAP) || unpinned(old.SMTP) != unpinned(acc.SMTP) ||
+		old.DAV.CalendarURL != acc.DAV.CalendarURL || old.DAV.ContactsURL != acc.DAV.ContactsURL || old.DAV.User != acc.DAV.User ||
+		old.JMAP.URL != acc.JMAP.URL ||
+		unpinned(sieveServer(old)) != unpinned(sieveServer(acc))
+}
+
+// dropStalePins removes from acc the pins kept from old for a server
+// whose address changed: a pin belongs to the server whose certificate
+// was confirmed. A pin given anew with the change (confirmed for the new
+// server in its connection test) is kept.
+func dropStalePins(acc *store.Account, old store.Account) {
+	if acc.IMAP.Pin == old.IMAP.Pin && acc.IMAP.Host != old.IMAP.Host {
+		acc.IMAP.Pin = ""
+	}
+	if acc.SMTP.Pin == old.SMTP.Pin && acc.SMTP.Host != old.SMTP.Host {
+		acc.SMTP.Pin = ""
+	}
+	if acc.DAV.Pin == old.DAV.Pin && (urlHost(acc.DAV.CalendarURL) != urlHost(old.DAV.CalendarURL) || urlHost(acc.DAV.ContactsURL) != urlHost(old.DAV.ContactsURL)) {
+		acc.DAV.Pin = ""
+	}
+	if acc.JMAP.Pin == old.JMAP.Pin && urlHost(acc.JMAP.URL) != urlHost(old.JMAP.URL) {
+		acc.JMAP.Pin = ""
+	}
+	if acc.Sieve.Pin == old.Sieve.Pin && sieveServer(*acc).Host != sieveServer(old).Host {
+		acc.Sieve.Pin = ""
+	}
+}
+
+// urlHost is the host of a server address ("" for none).
+func urlHost(s string) string {
+	u, err := url.Parse(s)
+	if err != nil {
+		return s
+	}
+	return strings.ToLower(u.Hostname())
 }
 
 // testOf opens the passwords of acc (sealed, ID set) for a test.
@@ -682,13 +872,24 @@ func (s *Service) testOf(ub *secrets.UserBox, acc store.Account) (AccountTest, e
 	if err != nil {
 		return AccountTest{}, err
 	}
-	t := AccountTest{Address: acc.Address, IMAP: imap, SMTP: smtp}
+	sieve, err := s.creds(ub, acc, KindSieve)
+	if err != nil {
+		return AccountTest{}, err
+	}
+	t := AccountTest{Address: acc.Address, Protocol: acc.Protocol, IMAP: imap, SMTP: smtp, Sieve: sieve}
 	if acc.DAV.CalendarURL != "" || acc.DAV.ContactsURL != "" {
 		d, err := s.davCreds(ub, acc)
 		if err != nil {
 			return AccountTest{}, err
 		}
 		t.DAV = &d
+	}
+	if jmapSet(acc) {
+		j, err := s.creds(ub, acc, secrets.KindJMAP)
+		if err != nil {
+			return AccountTest{}, err
+		}
+		t.JMAP = &j
 	}
 	return t, nil
 }
@@ -697,10 +898,13 @@ func (s *Service) testOf(ub *secrets.UserBox, acc store.Account) (AccountTest, e
 // a server repeated one; internal/remote cleans the text already.
 func scrubReport(rep TestReport, t AccountTest) TestReport {
 	var pws []string
-	for _, p := range []string{t.IMAP.Password, t.SMTP.Password} {
+	for _, p := range []string{t.IMAP.Password, t.SMTP.Password, t.Sieve.Password} {
 		if p != "" {
 			pws = append(pws, p, "***")
 		}
+	}
+	if t.JMAP != nil && t.JMAP.Password != "" {
+		pws = append(pws, t.JMAP.Password, "***")
 	}
 	if t.DAV != nil && t.DAV.Password != "" {
 		pws = append(pws, t.DAV.Password, "***")
@@ -709,7 +913,7 @@ func scrubReport(rep TestReport, t AccountTest) TestReport {
 		return rep
 	}
 	r := strings.NewReplacer(pws...)
-	for _, tr := range []*TestResult{&rep.IMAP, &rep.SMTP, rep.CalDAV, rep.CardDAV} {
+	for _, tr := range []*TestResult{&rep.IMAP, &rep.SMTP, rep.CalDAV, rep.CardDAV, rep.JMAP, rep.Sieve} {
 		if tr != nil {
 			tr.Detail = r.Replace(tr.Detail)
 		}
@@ -742,9 +946,15 @@ func (s *Service) Autodetect(ctx context.Context, a Actor, address string) (Dete
 
 var errSecretUnreadable = coded(Internal, "secret_unreadable", "a stored password could not be opened; enter it again")
 
-// creds opens the password of kind ("imap" or "smtp") of acc.
+// KindSieve names the out-of-office server's credentials (AccountCreds):
+// the IMAP password, so there is no sealed secret of this kind.
+const KindSieve = "sieve"
+
+// creds opens the password of kind ("imap", "smtp", "jmap" or "sieve") of
+// acc.
 func (s *Service) creds(ub *secrets.UserBox, acc store.Account, kind string) (Creds, error) {
 	var e store.Endpoint
+	var url string
 	sealed, sealedKind := acc.SecretIMAP, secrets.KindIMAP
 	switch kind {
 	case secrets.KindIMAP:
@@ -754,6 +964,16 @@ func (s *Service) creds(ub *secrets.UserBox, acc store.Account, kind string) (Cr
 		if acc.SecretSMTP != "" {
 			sealed, sealedKind = acc.SecretSMTP, secrets.KindSMTP
 		}
+	case KindSieve:
+		e = sieveServer(acc)
+	case secrets.KindJMAP:
+		if !jmapSet(acc) {
+			return Creds{}, coded(NotFound, "no_jmap", "this account has no JMAP server")
+		}
+		e, url = store.Endpoint{User: acc.IMAP.User, Pin: acc.JMAP.Pin}, acc.JMAP.URL
+		if acc.SecretJMAP != "" {
+			sealed, sealedKind = acc.SecretJMAP, secrets.KindJMAP
+		}
 	default:
 		return Creds{}, errorf(Internal, "unknown kind of credentials %q", kind)
 	}
@@ -761,7 +981,7 @@ func (s *Service) creds(ub *secrets.UserBox, acc store.Account, kind string) (Cr
 	if err != nil {
 		return Creds{}, errSecretUnreadable
 	}
-	return Creds{Host: e.Host, Port: e.Port, TLS: e.TLS, Username: e.User, Password: pw, Pin: e.Pin}, nil
+	return Creds{Host: e.Host, Port: e.Port, TLS: e.TLS, Username: e.User, Password: pw, Pin: e.Pin, URL: url}, nil
 }
 
 func (s *Service) davCreds(ub *secrets.UserBox, acc store.Account) (DAVCreds, error) {
@@ -777,7 +997,8 @@ func (s *Service) davCreds(ub *secrets.UserBox, acc store.Account) (DAVCreds, er
 }
 
 // AccountCreds returns what it takes to sign in to an account's IMAP
-// ("imap") or SMTP ("smtp") server. It is internal: it takes no Actor and
+// ("imap"), SMTP ("smtp"), JMAP ("jmap") or out-of-office ("sieve")
+// server. It is internal: it takes no Actor and
 // checks no rights, so call it only after an Access allowed the operation
 // on accountID (internal/mail, internal/calendar, internal/contacts).
 func (s *Service) AccountCreds(ctx context.Context, accountID, kind string) (Creds, error) {
@@ -819,6 +1040,12 @@ func (s *Service) AccountDAVCreds(ctx context.Context, accountID string) (DAVCre
 // of an account besides its rights and passwords.
 type AccountSettings struct {
 	Address, DisplayName string
+	// Protocol is ProtocolIMAP or ProtocolJMAP; JMAPURL "" means the
+	// account has no JMAP server.
+	Protocol string
+	JMAPURL  string
+	// Capabilities are what the last connection test found.
+	Capabilities Capabilities
 	// SentCopy is "auto", "on" or "off"; the folders are overrides ("" =
 	// detect).
 	SentCopy                              string
@@ -840,6 +1067,7 @@ func (s *Service) AccountSettings(ctx context.Context, accountID string) (Accoun
 		return AccountSettings{}, storeError(err)
 	}
 	return AccountSettings{Address: acc.Address, DisplayName: acc.DisplayName,
+		Protocol: acc.Protocol, JMAPURL: acc.JMAP.URL, Capabilities: capabilitiesOf(acc.Capabilities),
 		SentCopy: acc.SentCopy, SentFolder: acc.SentFolder, DraftsFolder: acc.DraftsFolder, TrashFolder: acc.TrashFolder,
 		CalendarURL: acc.DAV.CalendarURL, ContactsURL: acc.DAV.ContactsURL}, nil
 }

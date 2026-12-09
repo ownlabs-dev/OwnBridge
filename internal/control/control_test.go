@@ -576,7 +576,7 @@ func TestAccountSecrets(t *testing.T) {
 	other := e.account(t, ann, "ann@home.example")
 	o, _ := e.st.Account(ctx, other.ID)
 	o.SecretIMAP = raw.SecretIMAP
-	if _, err := e.st.UpdateAccount(ctx, ann.UserID, o); err != nil {
+	if _, err := e.st.UpdateAccount(ctx, ann.UserID, o, false); err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.svc.AccountCreds(ctx, other.ID, secrets.KindIMAP)

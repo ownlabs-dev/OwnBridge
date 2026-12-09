@@ -46,10 +46,13 @@ internal/remote/        shared types for remote endpoints (Endpoint, Creds, TLS 
 internal/remote/imap/   IMAP connections: connect, pool per account, capabilities, folder roles, connection test
 internal/remote/smtp/   SMTP submission: implicit TLS (465) or STARTTLS (587), never plaintext; connection test
 internal/remote/dav/    CalDAV/CardDAV clients (go-webdav) with netguard transport and size limits; discovery
-internal/autodetect/    settings for an address: built-in provider list, DNS SRV (RFC 6186), autoconfig.<domain>
+internal/remote/jmap/   JMAP client (RFC 8620/8621/9425) on encoding/json with the guarded transport; connection test
+internal/autodetect/    settings for an address: built-in provider list, DNS SRV (RFC 6186), autoconfig.<domain>, JMAP discovery
 internal/msgtext/       reading messages: header with a size cap, text parts, HTML to text (from OwnMail)
 internal/compose/       building drafts, replies and forwards (from OwnMail)
-internal/mail/          mail operations on accounts over IMAP/SMTP (no MCP)
+internal/mail/          the mail Backend interface (one per driver and account), Capabilities, shared types (no MCP)
+internal/mail/imapdriver/ the IMAP/SMTP mail driver
+internal/mail/jmapdriver/ the JMAP mail driver (ids <address>/j/<email id>)
 internal/calendar/      calendar operations over CalDAV
 internal/contacts/      contact operations over CardDAV
 internal/bridge/        wires remote, autodetect, mail, calendar and contacts to control (Remote, Sender, Accounts)
@@ -90,7 +93,7 @@ through a module (see `.okf/decisions/copy-from-ownmail-not-shared-module.md`).
   `KeySource`, by default `<data>/secret.key`), and account passwords and
   waiting messages with that user's key. The purposes:
   - `"ownbridge user key\x00" + userID` (the user's key, under the master key)
-  - `"ownbridge account secret\x00" + accountID + "\x00" + ("imap"|"smtp"|"dav")`
+  - `"ownbridge account secret\x00" + accountID + "\x00" + ("imap"|"smtp"|"dav"|"jmap")`
   - `"ownbridge pending send\x00" + pendingID`
 
   Changing one makes every stored value unreadable. A new kind of secret
@@ -124,6 +127,12 @@ through a module (see `.okf/decisions/copy-from-ownmail-not-shared-module.md`).
   non-public addresses unless the flag is set, and dials exactly the
   checked address (no second lookup). Every outgoing connection, including
   autodetect and DAV redirects, goes through it.
+- **Mail goes through `mail.Backend`.** `internal/mcpd` never talks to a
+  protocol: `bridge.Accounts.Mail` picks the account's driver by its
+  protocol (`imap`, `jmap`). Optional parts (out-of-office reply, quota,
+  shared mailboxes) follow `Capabilities` and answer `ErrNotSupported`
+  otherwise; each driver owns the format of its message ids after
+  `<account address>/`.
 - **MCP stays compatible with OwnMail.** The mail tools keep OwnMail's
   mailbox MCP names, JSON field names and meanings (OwnMail
   `internal/mail/mcpd/tools.go`, `send.go`); additions are new optional

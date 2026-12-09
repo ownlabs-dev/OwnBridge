@@ -7,7 +7,10 @@ already use (IONOS, mailbox.org, Fastmail, their own server …) and groups
 them into **spaces**. Every space has its own MCP address; AI programs
 connect to a space and work with its accounts through OwnBridge.
 
-- Mail over IMAP (reading, organising, drafts) and SMTP submission (sending).
+- Mail over IMAP (reading, organising, drafts) and SMTP submission
+  (sending), or over JMAP; each account has a mail driver (`internal/mail`).
+- The out-of-office reply over ManageSieve (or JMAP), quota and shared
+  mailboxes where the account's servers offer them (capabilities).
 - Calendars over CalDAV, contacts over CardDAV (optional per account).
 - Only standard protocols with a password or app password in this version:
   no Gmail/Microsoft OAuth, no WebDAV files.
@@ -50,7 +53,9 @@ internal/remote/dav/    CalDAV/CardDAV clients (emersion/go-webdav) with netguar
 internal/autodetect/    settings for an address: built-in provider list, DNS SRV (RFC 6186), autoconfig.<domain>
 internal/msgtext/       reading messages: header with a size cap, text parts, HTML to text (from OwnMail)
 internal/compose/       building drafts, replies and forwards (from OwnMail's client/compose.go)
-internal/mail/          mail operations on accounts over IMAP/SMTP (OwnMail's mail/client counterpart, no MCP)
+internal/mail/          the mail Backend interface, Capabilities and shared types (OwnMail's mail/client counterpart, no MCP)
+internal/mail/imapdriver/ the IMAP/SMTP driver (mail.Driver); message ids are mailid ids
+internal/mail/jmapdriver/ the JMAP driver (mail.Driver) on internal/remote/jmap; message ids <address>/j/<email id>
 internal/calendar/      calendar operations over CalDAV
 internal/contacts/      contact operations over CardDAV
 internal/bridge/        wires remote, autodetect, mail, calendar and contacts to control (Remote, Sender, Accounts)
@@ -70,8 +75,12 @@ Code taken over from OwnMail carries a comment `// From ownmail <path> (<commit>
   accounts, spaces and accesses; admins additionally manage users. Nothing is
   shared between users.
 - **Account** (Konto): one connection to an existing mail account: IMAP +
-  SMTP, optionally CalDAV and CardDAV, with sealed passwords. Has a primary
-  address and further sender addresses (identities).
+  SMTP, optionally JMAP, a ManageSieve server for the out-of-office reply,
+  CalDAV and CardDAV, with sealed passwords. Has a primary address and
+  further sender addresses (identities), a **protocol** (`imap` or `jmap`:
+  which mail driver the tools use) and **capabilities** (what the last
+  connection test found: `out_of_office`, `quota`, `shared`,
+  `sender_identities`, `cross_folder_sort`).
 - **Space** (Bereich): a set of accounts with its own MCP address and the
   rights per account. Three kinds:
   - `all`: "All accounts", one per user, created with the user. Slugs are
@@ -96,6 +105,8 @@ Per account in a space (`space_accounts` row):
 | `drafts` | save_draft, delete_draft |
 | `organise` | set_flags, move_messages, copy_messages, delete_messages, create_folder, rename_folder, delete_folder |
 | `send` | send_message, reply_message, forward_message |
+| `read` + capability `out_of_office` | get_out_of_office |
+| `organise` + capability `out_of_office` | set_out_of_office (turning it on also needs `send` with policy `anyone` and no `confirm`) |
 
 Sending has a **send policy**: `allowlist` (only to addresses/domains in
 `allowed_recipients`, the counterpart of OwnMail's "send-inside") or
@@ -138,12 +149,38 @@ methods); `internal/mcpd` and `internal/api` only translate.
 - The server instructions name the space and its accounts.
 - `mailbox` (input) is an account's primary address; omitted means the
   space's default account (`own: true` in `list_mailboxes`).
-- Message ids: `<account address>/<base64url folder name>/<uidvalidity>/<uid>`,
-  opaque to programs. A renamed folder or a new UIDVALIDITY makes old ids
+- Message ids start with `<account address>/` (mcpd finds the account of
+  an id by that prefix); the rest belongs to the account's mail driver.
+  IMAP: `<account address>/<base64url folder name>/<uidvalidity>/<uid>`
+  (`internal/mail/mailid`); JMAP: `<account address>/j/<email id>`. Opaque
+  to programs. A renamed folder or a new UIDVALIDITY makes old IMAP ids
   answer "not found" instead of naming another message.
 - Moving or copying between two accounts is not supported in this version.
-- `get_out_of_office` / `set_out_of_office` are not offered (would need
-  ManageSieve).
+- `get_out_of_office` / `set_out_of_office` are offered when at least one
+  account of the space has the capability `out_of_office`; an account
+  without it answers with a sentence saying so.
+
+### Mail drivers
+
+Every mail tool works through `mail.Backend`, one account behind its
+driver: `bridge.Accounts.Mail` reads the account's settings, builds a
+`mail.Account` and asks `Accounts.Drivers[protocol]` (`mail.Driver`) for
+its Backend; a protocol without a driver gets `mail.Unsupported` (every
+call answers `ErrNotSupported`). The optional parts (out-of-office reply,
+quota, shared mailboxes) answer `mail.ErrNotSupported` unless the
+Backend's `Capabilities()` has them, which is at most what the stored
+capabilities say. The IMAP driver takes the out-of-office reply from a
+`mail.Vacation` (ManageSieve, `bridge.Accounts.Vacation`), quota and
+shared mailboxes from the IMAP server (QUOTA; NAMESPACE and ACL).
+
+The connection test (`bridge.Remote`) finds the capabilities: for IMAP
+accounts quota (`QUOTA`) and shared mailboxes (`ACL` and `NAMESPACE`) from
+the IMAP server and the out-of-office reply from ManageSieve with the
+`vacation` extension (`Remote.Sieve`); for JMAP accounts the out-of-office
+reply and quota from the JMAP session (`Remote.JMAP`). Shared mailboxes are
+not offered for JMAP accounts yet: the session's further accounts cannot be
+reached through the account's folders. Settings lookup reports a JMAP server
+found at `/.well-known/jmap` (`Remote.DiscoverJMAP`).
 
 ### Mail tools (OwnMail compatible)
 
@@ -157,9 +194,16 @@ schemas; OwnBridge keeps names, JSON field names and meanings
   `delete_messages` gains `warning` (string).
 - `list_mailboxes`: `rights` are `read`, `write`, `send-inside` /
   `send-outside` (no `manage`, `send-as`, `send-on-behalf`); `own` is the
-  space's default account; `shared` is always false and `send_on_behalf`
+  space's default account; `shared` is false for the accounts and `send_on_behalf`
   empty; `send_as` is the account's address and its identities.
-- No out-of-office tools; no moving or copying between accounts.
+- Out-of-office tools only for accounts with the capability; turning the
+  reply on needs `send` with policy `anyone` and no `confirm` (OwnMail: the
+  right to send outside); no moving or copying between accounts.
+- `list_mailboxes` gains `quota` (`{used_bytes, limit_bytes?,
+  used_messages?, limit_messages?}`) where the server tells it, and lists
+  the shared mailboxes an account's server offers after the account
+  (`shared: true` for public ones, `rights` at most the account's, empty
+  `send_as`); its answer is fenced as data.
 - After sending, the copy in Sent follows the account's `SentCopy`:
   `auto` skips it for submission servers known to keep one themselves
   (`internal/mail` `savesSent`: Gmail's and Microsoft's), `on`/`off`
@@ -215,7 +259,12 @@ accountRow         ID, UserID(ref users cascade index), Name, Address, DisplayNa
                    DAVCalendarURL, DAVContactsURL, DAVUser, DAVPin,
                    SecretIMAP, SecretSMTP, SecretDAV (sealed; SMTP/DAV "" = same as IMAP),
                    SentCopy ("auto"|"on"|"off"), SentFolder, DraftsFolder, TrashFolder (overrides, "" = detect),
-                   CreatedAt, CheckedAt(*), CheckCode (last test result code, "" = fine)
+                   CreatedAt, CheckedAt(*), CheckCode (last test result code, "" = fine),
+                   Protocol ("imap"|"jmap"; "" in older rows = "imap"),
+                   JMAPURL (session address, "" = none), JMAPPin, SecretJMAP (sealed; "" = same as IMAP; signs in as IMAPUser),
+                   JMAPToken bool (the JMAP server takes only an access token made at the provider; for the web interface),
+                   SieveHost, SievePort, SievePin (ManageSieve; "" and 0 = IMAP host, port 4190; IMAPUser and the IMAP password),
+                   Capabilities (names from the last test, space separated: out_of_office quota shared sender_identities cross_folder_sort)
 identityRow        ID, AccountID(ref accounts cascade index), Address, DisplayName
 spaceRow           ID, UserID(ref users cascade index), Name, Slug(unique), Kind ("all"|"custom"|"account"),
                    AccountID(*string ref accounts cascade unique; only for kind account), DefaultAccountID(*string ref accounts setnull), CreatedAt
@@ -245,7 +294,7 @@ settingRow         ID, Value
   memory for a few minutes, never logged.
 - Purposes (frozen once released):
   - master key: `"ownbridge user key\x00" + userID`
-  - user key: `"ownbridge account secret\x00" + accountID + "\x00" + ("imap"|"smtp"|"dav")`
+  - user key: `"ownbridge account secret\x00" + accountID + "\x00" + ("imap"|"smtp"|"dav"|"jmap")`
   - user key: `"ownbridge pending send\x00" + pendingID`
 - Binding the account id into the purpose means a sealed value copied to
   another row does not open.
@@ -254,10 +303,13 @@ settingRow         ID, Value
 - A stored password (IMAP's, or SMTP's or DAV's own) is only used for a
   server it was already used with, or typed in the same request. A server
   is host, port, TLS mode and user (DAV: calendar address, contacts
-  address and user); changing any of them needs that password again
-  (`password_for_new_server`), a new pin of an unchanged server does not.
-  Switching SMTP or DAV to "the same as IMAP" needs the IMAP password typed
-  again (`imap_password_again`) unless that kind already used it with an
+  address and user; JMAP: session address and user; ManageSieve: host,
+  port and user, by default the IMAP host and port 4190); changing any of
+  them needs that password again (`password_for_new_server`), a new pin of
+  an unchanged server does not. ManageSieve always uses the IMAP password,
+  so moving it needs the IMAP password typed again. Switching SMTP, DAV or
+  JMAP to "the same as IMAP" needs the IMAP password typed again
+  (`imap_password_again`) unless that kind already used it with an
   unchanged server. The connection test with a stored account follows the
   same rule. So a stolen session cannot point an account at its own
   server, in one request or several, to collect a password.
@@ -324,20 +376,32 @@ PATCH  /api/users/{id} (admin)           {admin?, max_accounts?, max_spaces?, ma
                                           (limits on a shared installation, 0 = no limit; not one's own role)
 GET    /healthz                           200 "ok" when the database answers (no sign-in)
 
-POST   /api/autodetect                    {address} → {imap:{host,port,tls}, smtp:{…}, caldav_url, carddav_url, source}
+POST   /api/autodetect                    {address} → {imap:{host,port,tls}, smtp:{…}, caldav_url, carddav_url, jmap_url, jmap_token, jmap_token_url, source}
+                                          (jmap_url "" when the domain announces no JMAP server; jmap_token: it takes
+                                          only an API token made at the provider, jmap_token_url the page for it or "")
                                           (404 settings_not_found when nothing is found)
 POST   /api/accounts/test                 {account fields + passwords}, or {id, changed fields…} to test a stored
                                           account with its stored passwords (laid over it like PATCH) →
-                                          {imap: testResult, smtp: testResult, caldav?: testResult, carddav?: testResult}
+                                          {imap: testResult, smtp: testResult, caldav?: testResult, carddav?: testResult,
+                                           jmap?: testResult, sieve?: testResult, capabilities}
        testResult = {ok, code ("" when ok), detail, cert:{fingerprint, trusted, subject, not_after}?, folders?:n}
-       With id, the first failed code is kept as the account's check_code ("" = fine) with checked_at.
+       capabilities = {out_of_office, quota, shared, sender_identities, cross_folder_sort} (bools)
+       With id, and only when the tested settings are the stored ones (servers, users, pins and passwords), the
+       first failed code is kept as the account's check_code ("" = fine) with checked_at, and the capabilities
+       with the account; a test of changed, unsaved settings only answers. The out-of-office server (sieve) is optional and never the failed code;
+       jmap is when the account's protocol is jmap.
 GET    /api/accounts                      [account]
-       account = {id, name, address, display_name, imap:{host,port,tls,user,pinned,pin}, smtp:{…},
-                  dav:{calendar_url, contacts_url, user, pinned, pin}, has:{imap,smtp,dav}, sent_copy,
+       account = {id, name, address, display_name, protocol, imap:{host,port,tls,user,pinned,pin}, smtp:{…},
+                  dav:{calendar_url, contacts_url, user, pinned, pin}, jmap:{url, pinned, pin, token},
+                  sieve:{host, port, pinned, pin}, has:{imap,smtp,dav,jmap}, sent_copy,
                   sent_folder, drafts_folder, trash_folder, identities:[{address,display_name}], created_at,
-                  checked_at, check_code, space_id, space_slug, space_url}   (space_* = the account's own space)
-POST   /api/accounts                      {… fields, passwords: {imap, smtp?, dav?}, pins, spaces: [space ids to add it to]} → 201 account
+                  checked_at, check_code, capabilities, space_id, space_slug, space_url}   (space_* = the account's own space)
+POST   /api/accounts                      {… fields (protocol?, jmap?:{url, token?}, sieve?:{host, port}), passwords: {imap, smtp?, dav?, jmap?},
+                                           pins: {imap, smtp, dav, jmap, sieve}, spaces: [space ids to add it to]} → 201 account
 GET    /api/accounts/{id} ; PATCH /api/accounts/{id} (passwords optional) ; DELETE /api/accounts/{id} → 204
+       PATCH (and a test with id) drops a kept pin of a server whose host (or URL host) changed; a pin given
+       with the change is kept. A changed server (protocol, host, port, TLS, user, address) clears the stored
+       capabilities until the next test.
 
 GET    /api/spaces                        [space] of kind all and custom (an account's own space: GET /api/spaces/{space_id})
        space = {id, name, slug, kind, url, default_account_id ("" without accounts), account_id? (kind account),

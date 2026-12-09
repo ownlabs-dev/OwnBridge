@@ -1,4 +1,4 @@
-package mail
+package imapdriver
 
 import (
 	"context"
@@ -11,35 +11,13 @@ import (
 	goimap "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mail/mailid"
 	"github.com/ownlabs-dev/ownbridge/internal/remote"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/imap"
 )
 
-// Folder roles (OwnMail's; the IMAP roles "all" and "flagged" are not
-// shown).
-const (
-	RoleInbox   = imap.RoleInbox
-	RoleSent    = imap.RoleSent
-	RoleDrafts  = imap.RoleDrafts
-	RoleTrash   = imap.RoleTrash
-	RoleJunk    = imap.RoleJunk
-	RoleArchive = imap.RoleArchive
-)
-
-var shownRoles = []string{RoleInbox, RoleSent, RoleDrafts, RoleTrash, RoleJunk, RoleArchive}
-
-// Folder is one folder of an account with its counts.
-type Folder struct {
-	// ID is the opaque folder id (mailid.FolderID of the server's name).
-	ID string
-	// Name is the folder's name with "/" between levels, whatever the
-	// server's delimiter is.
-	Name   string
-	Role   string // "" or one of the Role constants
-	Total  int
-	Unread int
-}
+var shownRoles = []string{mail.RoleInbox, mail.RoleSent, mail.RoleDrafts, mail.RoleTrash, mail.RoleJunk, mail.RoleArchive}
 
 // folderInfo is a listed folder.
 type folderInfo struct {
@@ -47,6 +25,10 @@ type folderInfo struct {
 	name     string // with "/" between levels
 	role     string
 	noSelect bool
+	// rights are the signed-in user's rights in a shared folder (Known
+	// only where the server has ACL); the account's own folders have
+	// none and allow everything the server allows.
+	rights imap.Rights
 }
 
 // folderList is the account's folders, INBOX first, then by name.
@@ -64,8 +46,9 @@ func programName(server string, delim rune) string {
 	return strings.ReplaceAll(server, string(delim), "/")
 }
 
-// list lists the folders once per call, with roles (SPECIAL-USE or names,
-// then the account's overrides).
+// list lists the account's own folders once per call, with roles
+// (SPECIAL-USE or names, then the account's overrides). The shared
+// folders come with listAll, only where a call needs them.
 func (x *session) list(ctx context.Context) (*folderList, error) {
 	if x.folders != nil {
 		return x.folders, nil
@@ -75,9 +58,9 @@ func (x *session) list(ctx context.Context) (*folderList, error) {
 		x.broken = true
 		var re *remote.Error
 		if errors.As(err, &re) {
-			return nil, &unavailableError{re: re}
+			return nil, mail.Unavailable(re)
 		}
-		return nil, &unavailableError{re: remote.Classify(err, nil, remote.CodeProtocol)}
+		return nil, mail.Unavailable(remote.Classify(err, nil, remote.CodeProtocol))
 	}
 	fl := &folderList{roles: map[string]string{}, delim: '/'}
 	delimSet := false
@@ -109,12 +92,12 @@ func (x *session) list(ctx context.Context) (*folderList, error) {
 		}
 		return strings.Compare(a.name, b.name)
 	})
-	for role, override := range map[string]string{RoleSent: x.a.SentFolder, RoleDrafts: x.a.DraftsFolder, RoleTrash: x.a.TrashFolder} {
+	for role, override := range map[string]string{mail.RoleSent: x.a.SentFolder, mail.RoleDrafts: x.a.DraftsFolder, mail.RoleTrash: x.a.TrashFolder} {
 		if override == "" {
 			continue
 		}
 		i := fl.index(override)
-		if i < 0 || fl.all[i].noSelect || fl.all[i].role == RoleInbox {
+		if i < 0 || fl.all[i].noSelect || fl.all[i].role == mail.RoleInbox {
 			continue // not there (any more): keep what was detected
 		}
 		for j := range fl.all {
@@ -131,6 +114,25 @@ func (x *session) list(ctx context.Context) (*folderList, error) {
 	}
 	x.folders = fl
 	return fl, nil
+}
+
+// addShared appends the folders of shared and other people's mailboxes
+// the account may read (imap.SharedMailboxes, as list_mailboxes shows
+// them) after its own, under their server names with "/" between levels
+// ("shared/bob@example.com/Projects"), with their rights and without
+// roles: list_mailboxes says their folders are among the account's.
+func (fl *folderList) addShared(list imap.SharedList) {
+	for _, mb := range list.Mailboxes {
+		for _, f := range mb.Folders {
+			if !validServerName(f.Server) || fl.index(f.Server) >= 0 {
+				continue
+			}
+			if f.Rights.Known && !f.Rights.CanRead() {
+				continue
+			}
+			fl.all = append(fl.all, folderInfo{server: f.Server, name: programName(f.Server, f.Delim), rights: f.Rights})
+		}
+	}
 }
 
 // validServerName: a folder name from the server that fits in ids and
@@ -166,7 +168,7 @@ func (fl *folderList) find(name string) (folderInfo, error) {
 	}
 	i := fl.index(name)
 	if i < 0 || fl.all[i].noSelect {
-		return folderInfo{}, ErrNotFound
+		return folderInfo{}, mail.ErrNotFound
 	}
 	return fl.all[i], nil
 }
@@ -198,8 +200,8 @@ func checkFolderName(name string) error {
 	if name == "" {
 		return invalid("give a folder name")
 	}
-	if len(name) > MaxFolderName {
-		return invalid("folder names are at most %d bytes", MaxFolderName)
+	if len(name) > mail.MaxFolderName {
+		return invalid("folder names are at most %d bytes", mail.MaxFolderName)
 	}
 	if !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) || strings.ContainsAny(name, "*%") {
 		return invalid("this folder name is not allowed")
@@ -243,12 +245,12 @@ func (x *session) open(server string) (uint32, error) {
 	if err != nil {
 		var ie *goimap.Error
 		if errors.As(err, &ie) && !x.conn.TooMuch() {
-			return 0, ErrNotFound
+			return 0, mail.ErrNotFound
 		}
 		return 0, x.fail(err)
 	}
 	if data.UIDValidity == 0 {
-		return 0, ErrNotFound
+		return 0, mail.ErrNotFound
 	}
 	x.selected, x.uidValidity = server, data.UIDValidity
 	return data.UIDValidity, nil
@@ -257,15 +259,15 @@ func (x *session) open(server string) (uint32, error) {
 // Folders lists the account's folders, INBOX first, with their message
 // counts (STATUS MESSAGES UNSEEN). Folders that cannot be opened
 // (\Noselect) are left out.
-func (s *Service) Folders(ctx context.Context, a *Account) ([]Folder, error) {
-	var out []Folder
+func (s *Service) Folders(ctx context.Context, a *mail.Account) ([]mail.Folder, error) {
+	var out []mail.Folder
 	err := s.with(ctx, a, func(x *session) error {
-		fl, err := x.list(ctx)
+		fl, err := x.listAll(ctx)
 		if err != nil {
 			return err
 		}
 		sel := fl.selectable()
-		out = make([]Folder, 0, len(sel))
+		out = make([]mail.Folder, 0, len(sel))
 		// Pipelined in batches: one round trip per batch, not per folder.
 		const batch = 100
 		for i := 0; i < len(sel); i += batch {
@@ -288,7 +290,7 @@ func (s *Service) Folders(ctx context.Context, a *Account) ([]Folder, error) {
 					}
 					continue
 				}
-				f := Folder{ID: mailid.FolderID(part[j].server), Name: part[j].name, Role: part[j].role}
+				f := mail.Folder{ID: mailid.FolderID(part[j].server), Name: part[j].name, Role: part[j].role}
 				if data.NumMessages != nil {
 					f.Total = int(*data.NumMessages)
 				}
@@ -310,7 +312,7 @@ func (s *Service) Folders(ctx context.Context, a *Account) ([]Folder, error) {
 }
 
 // CreateFolder creates a folder ("/" between levels).
-func (s *Service) CreateFolder(ctx context.Context, a *Account, name string) error {
+func (s *Service) CreateFolder(ctx context.Context, a *mail.Account, name string) error {
 	return s.with(ctx, a, func(x *session) error {
 		fl, err := x.list(ctx)
 		if err != nil {
@@ -320,8 +322,10 @@ func (s *Service) CreateFolder(ctx context.Context, a *Account, name string) err
 		if err != nil {
 			return err
 		}
+		// Names among the shared folders are left to the server, which
+		// refuses them: no scan of the shared folders for a new name.
 		if fl.index(name) >= 0 || fl.index(server) >= 0 {
-			return ErrExists
+			return mail.ErrExists
 		}
 		x.conn.AllowControl()
 		return x.fail(x.c.Create(server, nil).Wait())
@@ -329,56 +333,63 @@ func (s *Service) CreateFolder(ctx context.Context, a *Account, name string) err
 }
 
 // RenameFolder renames a folder (and those below it, as IMAP RENAME).
-func (s *Service) RenameFolder(ctx context.Context, a *Account, from, to string) error {
+func (s *Service) RenameFolder(ctx context.Context, a *mail.Account, from, to string) error {
 	return s.with(ctx, a, func(x *session) error {
-		fl, err := x.list(ctx)
-		if err != nil {
-			return err
-		}
 		if err := checkFolderName(from); err != nil {
 			return err
 		}
-		i := fl.index(from)
+		fl, i, err := x.folderIndex(ctx, from)
+		if err != nil {
+			return err
+		}
 		if i < 0 {
-			return ErrNotFound
+			return mail.ErrNotFound
+		}
+		src := fl.all[i]
+		if !src.allows(canDeleteFolder) {
+			return errNoRight
 		}
 		server, err := fl.serverName(to)
 		if err != nil {
 			return err
 		}
+		// Names among the shared folders are left to the server, which
+		// refuses them: no scan of the shared folders for a new name.
 		if fl.index(to) >= 0 || fl.index(server) >= 0 {
-			return ErrExists
+			return mail.ErrExists
 		}
 		x.selected = ""
 		x.conn.AllowControl()
-		return x.fail(x.c.Rename(fl.all[i].server, server, nil).Wait())
+		return x.fail(x.c.Rename(src.server, server, nil).Wait())
 	})
 }
 
 // DeleteFolder deletes a folder with its messages. INBOX cannot be
 // deleted.
-func (s *Service) DeleteFolder(ctx context.Context, a *Account, name string) error {
+func (s *Service) DeleteFolder(ctx context.Context, a *mail.Account, name string) error {
 	return s.with(ctx, a, func(x *session) error {
-		fl, err := x.list(ctx)
-		if err != nil {
-			return err
-		}
 		if err := checkFolderName(name); err != nil {
 			return err
 		}
-		i := fl.index(name)
+		fl, i, err := x.folderIndex(ctx, name)
+		if err != nil {
+			return err
+		}
 		if i < 0 {
-			return ErrNotFound
+			return mail.ErrNotFound
 		}
 		if strings.EqualFold(fl.all[i].server, "INBOX") {
 			return invalid("INBOX cannot be deleted")
+		}
+		if !fl.all[i].allows(canDeleteFolder) {
+			return errNoRight
 		}
 		x.selected = ""
 		if x.c.Mailbox() != nil && x.c.Mailbox().Name == fl.all[i].server {
 			// Some servers refuse to delete the selected folder.
 			x.conn.AllowControl()
 			if err := x.c.Unselect().Wait(); err != nil {
-				if err := x.fail(err); errors.Is(err, ErrUnavailable) {
+				if err := x.fail(err); errors.Is(err, mail.ErrUnavailable) {
 					return err
 				}
 			}

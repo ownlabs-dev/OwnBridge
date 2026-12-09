@@ -3,7 +3,7 @@ type: Convention
 title: Testing and "done means tested"
 description: What runs before a change counts as done, what CI runs, and how the remote side is tested without the internet.
 tags: [testing, ci, process]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T18:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T23:30:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -24,9 +24,13 @@ sources:
 
 # End to end
 
-`scripts/e2e.sh` (planned): a local OwnMail as the remote server,
-OwnBridge with `-allow-private-hosts` and a pinned certificate, a real MCP
-client (go-sdk) through OAuth and an access key.
+`scripts/e2e.sh`: a local OwnMail as the remote server (IMAP, submission,
+ManageSieve), OwnBridge with `-allow-private-hosts` and pinned
+certificates, a real MCP client (go-sdk) through OAuth and access keys
+(`internal/e2e`, build tag `e2e`). It covers every tool, the
+out-of-office reply really sent by OwnMail, and, with Docker, a Dovecot
+container for shared mailboxes, quota and ManageSieve (see
+CONTRIBUTING.md).
 
 Done means tested the way a person uses it: the web interface clicked
 through (light and dark, desktop and 375 px), MCP tools called from a real
