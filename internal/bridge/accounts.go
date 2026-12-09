@@ -16,6 +16,13 @@ import (
 	"github.com/ownlabs-dev/ownbridge/internal/secrets"
 )
 
+// SieveVacation opens the out-of-office reply of an IMAP account over
+// ManageSieve (internal/remote/sieve): creds signs in to the account's
+// ManageSieve server (the IMAP user and password; opened at each
+// connection, never kept), addresses are the account's own addresses
+// (the reply's :addresses). Every connection goes through guard.
+type SieveVacation func(guard netguard.Policy, creds func(ctx context.Context) (remote.Creds, error), addresses []string) mail.Vacation
+
 // Accounts builds the accounts the mail, calendar and contacts packages
 // work on. Only call it for an account a control.Access allowed the
 // operation on: it checks no rights. Settings are read from control on
@@ -23,11 +30,20 @@ import (
 // is made (control.AccountCreds), never kept.
 type Accounts struct {
 	Control *control.Service
-	// Guard is what calendar and contacts connections go through (mail's
-	// is mail.Service's).
+	// Guard is what calendar, contacts and ManageSieve connections go
+	// through (the mail drivers have their own).
 	Guard netguard.Policy
-	// Pool is mail's connection pool, emptied for an account by Forget.
+	// Pool is the IMAP driver's connection pool, emptied for an account by
+	// Forget.
 	Pool *imap.Pool
+	// Drivers are the mail drivers by protocol (mail.ProtocolIMAP:
+	// imapdriver.Service; mail.ProtocolJMAP: the JMAP driver). An account
+	// whose protocol has no driver here gets mail.Unsupported: every tool
+	// answers that the server does not offer it.
+	Drivers map[string]mail.Driver
+	// Vacation reaches the out-of-office reply of IMAP accounts whose
+	// connection test found ManageSieve with vacation; nil: none.
+	Vacation SieveVacation
 }
 
 // Forget drops what is kept in memory for an account: its pooled IMAP
@@ -52,8 +68,8 @@ func (b *Accounts) Forget(accountID string) {
 	davcore.ForgetHomes(accountID)
 }
 
-// Mail is the mail account of g.
-func (b *Accounts) Mail(ctx context.Context, g *control.AccountGrant) (*mail.Account, error) {
+// Mail is the mail account of g behind the driver of its protocol.
+func (b *Accounts) Mail(ctx context.Context, g *control.AccountGrant) (mail.Backend, error) {
 	if g == nil {
 		return nil, errors.New("bridge: no account")
 	}
@@ -65,24 +81,41 @@ func (b *Accounts) Mail(ctx context.Context, g *control.AccountGrant) (*mail.Acc
 			ids = append(ids, id.Address)
 		}
 	}
-	return b.mailAccount(ctx, g.AccountID, g.Address, g.DisplayName, ids)
-}
-
-func (b *Accounts) mailAccount(ctx context.Context, accountID, address, displayName string, identities []string) (*mail.Account, error) {
-	set, err := b.Control.AccountSettings(ctx, accountID)
+	set, err := b.Control.AccountSettings(ctx, g.AccountID)
 	if err != nil {
 		return nil, err
 	}
-	return b.mailAccountWith(accountID, address, displayName, identities, set), nil
+	return b.backend(b.mailAccount(g.AccountID, g.Address, g.DisplayName, ids, set)), nil
 }
 
-func (b *Accounts) mailAccountWith(accountID, address, displayName string, identities []string, set control.AccountSettings) *mail.Account {
-	return &mail.Account{
+// backend is a's Backend from the driver of its protocol.
+func (b *Accounts) backend(a *mail.Account) mail.Backend {
+	if d := b.Drivers[a.Protocol]; d != nil {
+		return d.Backend(a)
+	}
+	return mail.Unsupported{}
+}
+
+func (b *Accounts) mailAccount(accountID, address, displayName string, identities []string, set control.AccountSettings) *mail.Account {
+	protocol := set.Protocol
+	if protocol == "" {
+		protocol = mail.ProtocolIMAP
+	}
+	a := &mail.Account{
 		ID: accountID, Address: address, DisplayName: displayName, Identities: identities,
+		Protocol: protocol, Caps: capsOf(set.Capabilities),
 		SentCopy: set.SentCopy, SentFolder: set.SentFolder, DraftsFolder: set.DraftsFolder, TrashFolder: set.TrashFolder,
 		IMAP: b.creds(accountID, secrets.KindIMAP),
 		SMTP: b.creds(accountID, secrets.KindSMTP),
 	}
+	if set.JMAPURL != "" {
+		a.JMAPURL = set.JMAPURL
+		a.JMAP = b.creds(accountID, secrets.KindJMAP)
+	}
+	if protocol == mail.ProtocolIMAP && a.Caps.OutOfOffice && b.Vacation != nil {
+		a.Vacation = b.Vacation(b.Guard, b.creds(accountID, control.KindSieve), a.Self())
+	}
+	return a
 }
 
 // creds opens an account's password when a connection is made.
@@ -94,6 +127,18 @@ func (b *Accounts) creds(accountID, kind string) func(ctx context.Context) (remo
 		}
 		return creds(c), nil
 	}
+}
+
+// capsOf turns control's capabilities into mail's.
+func capsOf(c control.Capabilities) mail.Capabilities {
+	return mail.Capabilities{OutOfOffice: c.OutOfOffice, Quota: c.Quota, Shared: c.Shared,
+		SenderIdentities: c.SenderIdentities, CrossFolderSort: c.CrossFolderSort}
+}
+
+// controlCaps turns mail's capabilities into control's.
+func controlCaps(c mail.Capabilities) control.Capabilities {
+	return control.Capabilities{OutOfOffice: c.OutOfOffice, Quota: c.Quota, Shared: c.Shared,
+		SenderIdentities: c.SenderIdentities, CrossFolderSort: c.CrossFolderSort}
 }
 
 // Calendar is the calendar account of g; ok is false when the account
@@ -130,9 +175,9 @@ func (b *Accounts) davAccount(g *control.AccountGrant, set control.AccountSettin
 }
 
 // Sender sends messages a person approved in the queue (control.Sender)
-// with mail.Service.Deliver: SMTP submission and the sent copy.
+// with the Deliver of the account's mail driver: submission and the sent
+// copy.
 type Sender struct {
-	Mail     *mail.Service
 	Accounts *Accounts
 }
 
@@ -145,8 +190,8 @@ func (s *Sender) SendPending(ctx context.Context, accountID, from string, rcpt [
 	if err != nil {
 		return err
 	}
-	a := s.Accounts.mailAccountWith(accountID, set.Address, set.DisplayName, nil, set)
-	sent, err := s.Mail.Deliver(ctx, a, mail.Prepared{From: from, Rcpt: rcpt, Msg: msg}, mail.DeliverOpts{})
+	be := s.Accounts.backend(s.Accounts.mailAccount(accountID, set.Address, set.DisplayName, nil, set))
+	sent, err := be.Deliver(ctx, mail.Prepared{From: from, Rcpt: rcpt, Msg: msg}, mail.DeliverOpts{})
 	if err != nil {
 		return err
 	}

@@ -5,7 +5,9 @@ import (
 	"time"
 )
 
-// Creds are what it takes to sign in to an account's IMAP or SMTP server.
+// Creds are what it takes to sign in to an account's IMAP, SMTP,
+// ManageSieve or JMAP server (JMAP: URL is the session address; Host, Port
+// and TLS are empty).
 // They hold a password in the clear: only pass them to the code that
 // connects, never log, store or return them.
 type Creds struct {
@@ -18,6 +20,8 @@ type Creds struct {
 	// Pin is the SHA-256 (hex) of the server's leaf certificate when the
 	// person pinned it; "" means normal verification.
 	Pin string
+	// URL is the JMAP session address (only for JMAP).
+	URL string
 }
 
 // DAVCreds are what it takes to reach an account's calendars and
@@ -32,12 +36,19 @@ type DAVCreds struct {
 }
 
 // AccountTest is what a connection test checks. DAV nil (or both URLs
-// empty) skips calendars and contacts.
+// empty) skips calendars and contacts; JMAP nil skips JMAP. Sieve is the
+// out-of-office server, tried every time: it is optional, so its failure
+// only means the account has no out-of-office reply.
 type AccountTest struct {
 	Address string
-	IMAP    Creds
-	SMTP    Creds
-	DAV     *DAVCreds
+	// Protocol is ProtocolIMAP or ProtocolJMAP: which servers the mail
+	// tools use, so which failures count and where capabilities come from.
+	Protocol string
+	IMAP     Creds
+	SMTP     Creds
+	DAV      *DAVCreds
+	JMAP     *Creds
+	Sieve    Creds
 }
 
 // CertInfo describes the certificate a server showed. Trusted is false
@@ -61,18 +72,28 @@ type TestResult struct {
 	Folders *int      `json:"folders,omitempty"`
 }
 
-// TestReport is the outcome of a connection test.
+// TestReport is the outcome of a connection test. JMAP is there when the
+// account has a JMAP server, Sieve when the out-of-office server was
+// tried; Capabilities are what the servers offer that OwnBridge can use.
 type TestReport struct {
-	IMAP    TestResult  `json:"imap"`
-	SMTP    TestResult  `json:"smtp"`
-	CalDAV  *TestResult `json:"caldav,omitempty"`
-	CardDAV *TestResult `json:"carddav,omitempty"`
+	IMAP         TestResult   `json:"imap"`
+	SMTP         TestResult   `json:"smtp"`
+	CalDAV       *TestResult  `json:"caldav,omitempty"`
+	CardDAV      *TestResult  `json:"carddav,omitempty"`
+	JMAP         *TestResult  `json:"jmap,omitempty"`
+	Sieve        *TestResult  `json:"sieve,omitempty"`
+	Capabilities Capabilities `json:"capabilities"`
 }
 
 // firstFailure is the code of the first server that failed, "" when all
-// are fine.
-func (r TestReport) firstFailure() string {
-	for _, t := range []*TestResult{&r.IMAP, &r.SMTP, r.CalDAV, r.CardDAV} {
+// are fine. The out-of-office server is optional and does not count; JMAP
+// counts when the account's mail goes through it.
+func (r TestReport) firstFailure(protocol string) string {
+	list := []*TestResult{&r.IMAP, &r.SMTP, r.CalDAV, r.CardDAV}
+	if protocol == ProtocolJMAP {
+		list = append([]*TestResult{r.JMAP}, list...)
+	}
+	for _, t := range list {
 		if t != nil && !t.OK {
 			if t.Code == "" {
 				// internal/remote's code for an answer it did not expect.
@@ -92,12 +113,15 @@ type ServerSettings struct {
 }
 
 // Detected are the settings found for an address. Source tells where
-// they came from (e.g. "builtin", "srv", "autoconfig").
+// they came from (e.g. "builtin", "srv", "autoconfig"). JMAPURL is the
+// JMAP session address when the domain announces one (/.well-known/jmap),
+// "" otherwise.
 type Detected struct {
 	IMAP       ServerSettings `json:"imap"`
 	SMTP       ServerSettings `json:"smtp"`
 	CalDAVURL  string         `json:"caldav_url"`
 	CardDAVURL string         `json:"carddav_url"`
+	JMAPURL    string         `json:"jmap_url"`
 	Source     string         `json:"source"`
 }
 
@@ -111,7 +135,7 @@ type Remote interface {
 }
 
 // Sender sends a message a person approved in the queue, through the
-// account's SMTP server (internal/mail). from is the envelope sender, rcpt
+// account's mail driver (internal/mail: SMTP submission, or JMAP). from is the envelope sender, rcpt
 // the envelope recipients, msg the complete message.
 type Sender interface {
 	SendPending(ctx context.Context, accountID string, from string, rcpt []string, msg []byte) error

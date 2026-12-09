@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/ownlabs-dev/ablage"
@@ -29,6 +30,20 @@ type DAV struct {
 	Pin         string
 }
 
+// JMAP is the JMAP server of an account; URL "" means none.
+type JMAP struct {
+	URL string
+	Pin string
+}
+
+// Sieve is the ManageSieve server of an account; Host "" means the IMAP
+// host, Port 0 the standard port (4190).
+type Sieve struct {
+	Host string
+	Port int
+	Pin  string
+}
+
 // Identity is a further sender address of an account.
 type Identity struct {
 	Address     string
@@ -46,8 +61,14 @@ type Account struct {
 	IMAP        Endpoint
 	SMTP        Endpoint
 	DAV         DAV
-	// SecretSMTP and SecretDAV "" mean the IMAP password is used.
-	SecretIMAP, SecretSMTP, SecretDAV string
+	// Protocol is "imap" or "jmap" (never "": rows without one read as
+	// "imap").
+	Protocol string
+	JMAP     JMAP
+	Sieve    Sieve
+	// SecretSMTP, SecretDAV and SecretJMAP "" mean the IMAP password is
+	// used.
+	SecretIMAP, SecretSMTP, SecretDAV, SecretJMAP string
 
 	SentCopy     string
 	SentFolder   string
@@ -57,6 +78,8 @@ type Account struct {
 	CreatedAt time.Time
 	CheckedAt *time.Time
 	CheckCode string
+	// Capabilities are the names the last connection test found.
+	Capabilities []string
 
 	Identities []Identity
 }
@@ -64,26 +87,46 @@ type Account struct {
 var errAccountNotFound = notFoundf("account not found")
 
 func accountOf(r accountRow) Account {
-	return Account{
+	a := Account{
 		ID: r.ID, UserID: r.UserID, Name: r.Name, Address: r.Address, DisplayName: r.DisplayName,
 		IMAP:       Endpoint{Host: r.IMAPHost, Port: r.IMAPPort, TLS: r.IMAPTLS, User: r.IMAPUser, Pin: r.IMAPPin},
 		SMTP:       Endpoint{Host: r.SMTPHost, Port: r.SMTPPort, TLS: r.SMTPTLS, User: r.SMTPUser, Pin: r.SMTPPin},
 		DAV:        DAV{CalendarURL: r.DAVCalendarURL, ContactsURL: r.DAVContactsURL, User: r.DAVUser, Pin: r.DAVPin},
-		SecretIMAP: r.SecretIMAP, SecretSMTP: r.SecretSMTP, SecretDAV: r.SecretDAV,
+		Protocol:   r.Protocol,
+		JMAP:       JMAP{URL: r.JMAPURL, Pin: r.JMAPPin},
+		Sieve:      Sieve{Host: r.SieveHost, Port: r.SievePort, Pin: r.SievePin},
+		SecretIMAP: r.SecretIMAP, SecretSMTP: r.SecretSMTP, SecretDAV: r.SecretDAV, SecretJMAP: r.SecretJMAP,
 		SentCopy: r.SentCopy, SentFolder: r.SentFolder, DraftsFolder: r.DraftsFolder, TrashFolder: r.TrashFolder,
 		CreatedAt: r.CreatedAt, CheckedAt: r.CheckedAt, CheckCode: r.CheckCode,
-		Identities: []Identity{},
+		Capabilities: strings.Fields(r.Capabilities),
+		Identities:   []Identity{},
 	}
+	if a.Protocol == "" {
+		a.Protocol = ProtocolIMAP
+	}
+	return a
 }
 
+// Protocols of an account (accountRow.Protocol).
+const (
+	ProtocolIMAP = "imap"
+	ProtocolJMAP = "jmap"
+)
+
 // fill copies the changeable fields of a into row (not the id, owner,
-// creation time or last check).
+// creation time or last check with its capabilities).
 func (a Account) fill(row *accountRow) {
 	row.Name, row.Address, row.DisplayName = a.Name, NormalizeEmail(a.Address), a.DisplayName
 	row.IMAPHost, row.IMAPPort, row.IMAPTLS, row.IMAPUser, row.IMAPPin = a.IMAP.Host, a.IMAP.Port, a.IMAP.TLS, a.IMAP.User, a.IMAP.Pin
 	row.SMTPHost, row.SMTPPort, row.SMTPTLS, row.SMTPUser, row.SMTPPin = a.SMTP.Host, a.SMTP.Port, a.SMTP.TLS, a.SMTP.User, a.SMTP.Pin
 	row.DAVCalendarURL, row.DAVContactsURL, row.DAVUser, row.DAVPin = a.DAV.CalendarURL, a.DAV.ContactsURL, a.DAV.User, a.DAV.Pin
-	row.SecretIMAP, row.SecretSMTP, row.SecretDAV = a.SecretIMAP, a.SecretSMTP, a.SecretDAV
+	row.SecretIMAP, row.SecretSMTP, row.SecretDAV, row.SecretJMAP = a.SecretIMAP, a.SecretSMTP, a.SecretDAV, a.SecretJMAP
+	row.Protocol = a.Protocol
+	if row.Protocol == "" {
+		row.Protocol = ProtocolIMAP
+	}
+	row.JMAPURL, row.JMAPPin = a.JMAP.URL, a.JMAP.Pin
+	row.SieveHost, row.SievePort, row.SievePin = a.Sieve.Host, a.Sieve.Port, a.Sieve.Pin
 	row.SentCopy, row.SentFolder, row.DraftsFolder, row.TrashFolder = a.SentCopy, a.SentFolder, a.DraftsFolder, a.TrashFolder
 }
 
@@ -204,9 +247,11 @@ func (s *Store) UpdateAccount(ctx context.Context, userID string, a Account) (Ac
 	return out, err
 }
 
-// SetAccountCheck records the result of a connection test.
-func (s *Store) SetAccountCheck(ctx context.Context, id string, at time.Time, code string) error {
-	return missing(s.r.accounts.Patch(ctx, id, ablage.Row{"checked_at": seconds(at), "check_code": code}), errAccountNotFound)
+// SetAccountCheck records the result of a connection test: the code of
+// the first failure ("" = fine) and the capabilities found.
+func (s *Store) SetAccountCheck(ctx context.Context, id string, at time.Time, code string, capabilities []string) error {
+	return missing(s.r.accounts.Patch(ctx, id, ablage.Row{"checked_at": seconds(at), "check_code": code,
+		"capabilities": strings.Join(capabilities, " ")}), errAccountNotFound)
 }
 
 // Account returns the account with the id, with its identities.

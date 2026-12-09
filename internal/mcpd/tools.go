@@ -3,8 +3,11 @@ package mcpd
 // From ownmail internal/mail/mcpd/tools.go (67b3447), adapted: the
 // accounts of a space instead of the mailboxes of one sign-in ("mailbox"
 // is an account's address, "" the space's default account); rights from
-// control.Access, checked for the account each call touches; no
-// out-of-office tools; results may carry a warning.
+// control.Access, checked for the account each call touches; the mail
+// work through the account's mail driver (mail.Backend); out-of-office
+// tools only for accounts whose server offers it; list_mailboxes with
+// quota and shared mailboxes where the server offers them; results may
+// carry a warning.
 
 import (
 	"context"
@@ -15,6 +18,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,7 +35,6 @@ import (
 
 // Backend does the work on the accounts of a space.
 type Backend struct {
-	Mail *mail.Service
 	// Accounts builds the accounts of the operation packages for an
 	// account the Access allowed (bridge.Accounts).
 	Accounts Accounts
@@ -39,7 +42,8 @@ type Backend struct {
 
 // Accounts builds accounts for the operation packages.
 type Accounts interface {
-	Mail(ctx context.Context, g *control.AccountGrant) (*mail.Account, error)
+	// Mail is the account behind the mail driver of its protocol.
+	Mail(ctx context.Context, g *control.AccountGrant) (mail.Backend, error)
 	// Calendar and Contacts: ok is false when the account has no
 	// calendars or contacts.
 	Calendar(ctx context.Context, g *control.AccountGrant) (a calendar.Account, ok bool, err error)
@@ -80,6 +84,10 @@ var toolRights = map[string]rights{
 	"send_message":    rightSend,
 	"reply_message":   rightSend,
 	"forward_message": rightSend,
+	// Offered when an account's server has an out-of-office reply; turning
+	// it on also needs sending to anyone (control.Access.MayOutOfOffice).
+	"get_out_of_office": rightOutOfOfficeRead,
+	"set_out_of_office": rightOutOfOfficeWrite,
 }
 
 // add registers a tool whose handler gets the call. Mistakes and refusals
@@ -156,6 +164,8 @@ func (t *tools) readable(tool string, err error) error {
 		return errors.New(sentence(ce.Msg))
 	case errors.As(err, &kept):
 		return errors.New(sentence(kept.Error()))
+	case errors.Is(err, mail.ErrNotSupported), errors.Is(err, mail.ErrHandWritten):
+		return errors.New(sentence(baseError(err)))
 	case errors.As(err, &se):
 		t.log.Info("mcp: sending refused", "tool", tool, "reason", se.Reason, "code", se.Code)
 		if se.Reason == "auth" {
@@ -186,7 +196,8 @@ func (t *tools) readable(tool string, err error) error {
 // baseError is the fixed sentence of one of mail's errors, without what
 // may be wrapped around it.
 func baseError(err error) string {
-	for _, e := range []error{mail.ErrForbidden, mail.ErrOverQuota, mail.ErrTooLarge, mail.ErrExists, mail.ErrBusy} {
+	for _, e := range []error{mail.ErrForbidden, mail.ErrOverQuota, mail.ErrTooLarge, mail.ErrExists, mail.ErrBusy,
+		mail.ErrNotSupported, mail.ErrHandWritten} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}
@@ -229,22 +240,26 @@ func fence(text string) string {
 
 // ---- Accounts of a call ----
 
-// mailAccount returns the account g as the mail package needs it.
-func (t *tools) mailAccount(ctx context.Context, g *control.AccountGrant) (*mail.Account, error) {
-	if t.o.Backend == nil || t.o.Backend.Mail == nil || t.o.Backend.Accounts == nil {
+// mailBackend returns the account g behind its mail driver.
+func (t *tools) mailBackend(ctx context.Context, g *control.AccountGrant) (mail.Backend, error) {
+	if t.o.Backend == nil || t.o.Backend.Accounts == nil {
 		return nil, errNoBackend
 	}
 	return t.o.Backend.Accounts.Mail(ctx, g)
 }
 
-// byID is the account a message id belongs to; ErrNotFound when it is
-// not an account of the space.
+// byID is the account a message id belongs to (ids start with the
+// account's address; the rest is the driver's, which checks it);
+// ErrNotFound when it is not an account of the space.
 func byID(c call, id string) (*control.AccountGrant, error) {
-	if _, err := mailid.Parse(id); err != nil {
-		return nil, err
+	if id == "" || len(id) > mailid.MaxIDLen {
+		return nil, mailid.ErrInvalidID
 	}
 	g := accountOfID(c.acc, id)
 	if g == nil {
+		if _, err := mailid.Parse(id); err != nil {
+			return nil, err
+		}
 		return nil, mail.ErrNotFound
 	}
 	return g, nil
@@ -392,28 +407,41 @@ type okOut struct {
 
 func (t *tools) register(s *sdk.Server) {
 	t.registerSend(s)
+	type quotaOut struct {
+		UsedBytes     int64 `json:"used_bytes"`
+		LimitBytes    int64 `json:"limit_bytes,omitempty" jsonschema:"absent when the server sets no storage limit"`
+		UsedMessages  int64 `json:"used_messages,omitempty"`
+		LimitMessages int64 `json:"limit_messages,omitempty" jsonschema:"absent when the server sets no limit on the number of messages"`
+	}
 	type mailboxOut struct {
 		Address      string   `json:"address"`
 		DisplayName  string   `json:"display_name,omitempty"`
 		Own          bool     `json:"own" jsonschema:"the space's default account, used when a tool names no mailbox"`
-		Shared       bool     `json:"shared" jsonschema:"always false here"`
+		Shared       bool     `json:"shared" jsonschema:"a mailbox several people use, shown below the account it is reached through; its folders are among that account's"`
 		Rights       []string `json:"rights" jsonschema:"read, write (drafts or organising: flags, moving, deleting, folders), send-inside (only to the allowlist) or send-outside (to anyone)"`
 		SendAs       []string `json:"send_as" jsonschema:"addresses you may send as from this mailbox (the from of send_message)"`
 		SendOnBehalf []string `json:"send_on_behalf" jsonschema:"always empty here"`
+		// Added by OwnBridge.
+		Quota *quotaOut `json:"quota,omitempty" jsonschema:"storage used and allowed, when the mail server tells it"`
 	}
 	type mailboxesOut struct {
 		Mailboxes []mailboxOut `json:"mailboxes"`
 	}
-	add(t, s, &sdk.Tool{
-		Name:        "list_mailboxes",
-		Description: "List the mail accounts of this space with what you may do in each. Their addresses are the mailbox of the other tools.",
+	// Names of shared mailboxes come from the mail server: fenced as data.
+	addData(t, s, &sdk.Tool{
+		Name: "list_mailboxes",
+		Description: "List the mail accounts of this space with what you may do in each. Their addresses are the mailbox of the other tools. " +
+			"Where the mail server tells them, an account shows its storage (quota) and is followed by the shared and other people's " +
+			"mailboxes it may use; their folders are reached through the account's folders.",
 		Annotations: annotations("List mailboxes", true, false, true),
 	}, func(ctx context.Context, c call, _ struct{}) (mailboxesOut, error) {
 		out := mailboxesOut{Mailboxes: []mailboxOut{}}
-		for _, g := range c.acc.Accounts {
+		for i := range c.acc.Accounts {
+			g := &c.acc.Accounts[i]
 			m := mailboxOut{Address: g.Address, DisplayName: g.DisplayName, Own: g.Default, Rights: []string{"read"},
 				SendAs: []string{g.Address}, SendOnBehalf: []string{}}
-			if g.Drafts || g.Organise {
+			write := g.Drafts || g.Organise
+			if write {
 				m.Rights = append(m.Rights, "write")
 			}
 			if g.Send {
@@ -426,7 +454,25 @@ func (t *tools) register(s *sdk.Server) {
 			for _, id := range g.Identities {
 				m.SendAs = append(m.SendAs, id.Address)
 			}
+			var shared []mailboxOut
+			if g.Capabilities.Quota || g.Capabilities.Shared {
+				if mb, err := t.mailBackend(ctx, g); err == nil {
+					if q, ok := t.quota(ctx, mb); ok {
+						m.Quota = &quotaOut{UsedBytes: q.UsedBytes, LimitBytes: q.LimitBytes, UsedMessages: q.UsedMessages, LimitMessages: q.LimitMessages}
+					}
+					for _, sm := range t.sharedMailboxes(ctx, mb) {
+						// Never more than the space allows in the account.
+						rights := []string{"read"}
+						if write && slices.Contains(sm.Rights, "write") {
+							rights = append(rights, "write")
+						}
+						shared = append(shared, mailboxOut{Address: sm.Address, DisplayName: sm.DisplayName, Shared: sm.Shared,
+							Rights: rights, SendAs: []string{}, SendOnBehalf: []string{}})
+					}
+				}
+			}
 			out.Mailboxes = append(out.Mailboxes, m)
+			out.Mailboxes = append(out.Mailboxes, shared...)
 		}
 		return out, nil
 	})
@@ -453,11 +499,11 @@ func (t *tools) register(s *sdk.Server) {
 		if err != nil {
 			return foldersOut{}, err
 		}
-		ma, err := t.mailAccount(ctx, g)
+		mb, err := t.mailBackend(ctx, g)
 		if err != nil {
 			return foldersOut{}, err
 		}
-		list, err := t.o.Backend.Mail.Folders(ctx, ma)
+		list, err := mb.Folders(ctx)
 		if err != nil {
 			return foldersOut{}, err
 		}
@@ -513,11 +559,11 @@ func (t *tools) register(s *sdk.Server) {
 		if err != nil {
 			return searchOut{}, err
 		}
-		ma, err := t.mailAccount(ctx, g)
+		mb, err := t.mailBackend(ctx, g)
 		if err != nil {
 			return searchOut{}, err
 		}
-		p, err := t.o.Backend.Mail.Search(ctx, ma, q)
+		p, err := mb.Search(ctx, q)
 		if err != nil {
 			return searchOut{}, err
 		}
@@ -557,11 +603,11 @@ func (t *tools) register(s *sdk.Server) {
 		if err != nil {
 			return messageOut{}, err
 		}
-		ma, err := t.mailAccount(ctx, g)
+		mb, err := t.mailBackend(ctx, g)
 		if err != nil {
 			return messageOut{}, err
 		}
-		m, err := t.o.Backend.Mail.Message(ctx, ma, in.ID, in.MarkRead)
+		m, err := mb.Message(ctx, in.ID, in.MarkRead)
 		if err != nil {
 			return messageOut{}, err
 		}
@@ -603,11 +649,11 @@ func (t *tools) register(s *sdk.Server) {
 			if err != nil {
 				return mail.AttachmentData{}, err
 			}
-			ma, err := t.mailAccount(ctx, g)
+			mb, err := t.mailBackend(ctx, g)
 			if err != nil {
 				return mail.AttachmentData{}, err
 			}
-			return t.o.Backend.Mail.Attachment(ctx, ma, in.ID, in.Index)
+			return mb.Attachment(ctx, in.ID, in.Index)
 		}()
 		if err != nil {
 			return nil, getAttachmentOut{}, t.readable("get_attachment", err)
@@ -643,11 +689,11 @@ func (t *tools) register(s *sdk.Server) {
 		if err != nil {
 			return threadOut{}, err
 		}
-		ma, err := t.mailAccount(ctx, g)
+		mb, err := t.mailBackend(ctx, g)
 		if err != nil {
 			return threadOut{}, err
 		}
-		list, stopped, err := t.o.Backend.Mail.Thread(ctx, ma, in.ID)
+		list, stopped, err := mb.Thread(ctx, in.ID)
 		if err != nil {
 			return threadOut{}, err
 		}
@@ -673,11 +719,11 @@ func (t *tools) register(s *sdk.Server) {
 		}
 		out := newResultOut(unknown)
 		for _, gr := range groups {
-			ma, err := t.mailAccount(ctx, gr.g)
+			mb, err := t.mailBackend(ctx, gr.g)
 			if err != nil {
 				return resultOut{}, err
 			}
-			r, err := t.o.Backend.Mail.SetFlags(ctx, ma, gr.ids, mail.FlagChange{Read: in.Read, Flagged: in.Flagged, Answered: in.Answered,
+			r, err := mb.SetFlags(ctx, gr.ids, mail.FlagChange{Read: in.Read, Flagged: in.Flagged, Answered: in.Answered,
 				AddKeywords: in.AddKeywords, RemoveKeywords: in.RemoveKeywords})
 			if err != nil {
 				return resultOut{}, err
@@ -710,15 +756,15 @@ func (t *tools) register(s *sdk.Server) {
 		}
 		out := newResultOut(unknown)
 		for _, gr := range groups {
-			ma, err := t.mailAccount(ctx, gr.g)
+			mb, err := t.mailBackend(ctx, gr.g)
 			if err != nil {
 				return resultOut{}, err
 			}
 			var r mail.Result
 			if move {
-				r, err = t.o.Backend.Mail.Move(ctx, ma, gr.ids, in.Folder)
+				r, err = mb.Move(ctx, gr.ids, in.Folder)
 			} else {
-				r, err = t.o.Backend.Mail.Copy(ctx, ma, gr.ids, in.Folder)
+				r, err = mb.Copy(ctx, gr.ids, in.Folder)
 			}
 			if err != nil {
 				return resultOut{}, err
@@ -763,11 +809,11 @@ func (t *tools) register(s *sdk.Server) {
 		}
 		out := newResultOut(unknown)
 		for _, gr := range groups {
-			ma, err := t.mailAccount(ctx, gr.g)
+			mb, err := t.mailBackend(ctx, gr.g)
 			if err != nil {
 				return resultOut{}, err
 			}
-			r, err := t.o.Backend.Mail.Delete(ctx, ma, gr.ids, in.Permanent)
+			r, err := mb.Delete(ctx, gr.ids, in.Permanent)
 			if err != nil {
 				return resultOut{}, err
 			}
@@ -778,16 +824,16 @@ func (t *tools) register(s *sdk.Server) {
 
 	// organiseFolder runs fn on the account of mailbox, if the program may
 	// organise there.
-	organiseFolder := func(ctx context.Context, c call, mailbox string, fn func(ma *mail.Account) error) (okOut, error) {
+	organiseFolder := func(ctx context.Context, c call, mailbox string, fn func(mb mail.Backend) error) (okOut, error) {
 		g, err := c.acc.MayOrganise(mailbox)
 		if err != nil {
 			return okOut{}, err
 		}
-		ma, err := t.mailAccount(ctx, g)
+		mb, err := t.mailBackend(ctx, g)
 		if err != nil {
 			return okOut{}, err
 		}
-		if err := fn(ma); err != nil {
+		if err := fn(mb); err != nil {
 			return okOut{}, err
 		}
 		return okOut{true}, nil
@@ -797,7 +843,7 @@ func (t *tools) register(s *sdk.Server) {
 		Description: "Create a folder. Use / for folders below others, e.g. Projects/2026.",
 		Annotations: annotations("Create folder", false, false, false),
 	}, func(ctx context.Context, c call, in folderInput) (okOut, error) {
-		return organiseFolder(ctx, c, in.Mailbox, func(ma *mail.Account) error { return t.o.Backend.Mail.CreateFolder(ctx, ma, in.Folder) })
+		return organiseFolder(ctx, c, in.Mailbox, func(mb mail.Backend) error { return mb.CreateFolder(ctx, in.Folder) })
 	})
 	type renameInput struct {
 		Mailbox string `json:"mailbox,omitempty" jsonschema:"address of the mailbox; omit for your own"`
@@ -809,8 +855,8 @@ func (t *tools) register(s *sdk.Server) {
 		Description: "Rename a folder; folders below it are renamed with it. Renaming INBOX moves its messages into a new folder.",
 		Annotations: annotations("Rename folder", false, false, false),
 	}, func(ctx context.Context, c call, in renameInput) (okOut, error) {
-		return organiseFolder(ctx, c, in.Mailbox, func(ma *mail.Account) error {
-			return t.o.Backend.Mail.RenameFolder(ctx, ma, in.Folder, in.NewName)
+		return organiseFolder(ctx, c, in.Mailbox, func(mb mail.Backend) error {
+			return mb.RenameFolder(ctx, in.Folder, in.NewName)
 		})
 	})
 	type deleteFolderInput struct {
@@ -826,7 +872,7 @@ func (t *tools) register(s *sdk.Server) {
 		if !in.Confirm {
 			return okOut{}, plainError("deleting a folder deletes its messages for good; ask the person and repeat with confirm set to true")
 		}
-		return organiseFolder(ctx, c, in.Mailbox, func(ma *mail.Account) error { return t.o.Backend.Mail.DeleteFolder(ctx, ma, in.Folder) })
+		return organiseFolder(ctx, c, in.Mailbox, func(mb mail.Backend) error { return mb.DeleteFolder(ctx, in.Folder) })
 	})
 
 	type draftInput struct {
@@ -862,11 +908,11 @@ func (t *tools) register(s *sdk.Server) {
 		if err != nil {
 			return draftOut{}, err
 		}
-		ma, err := t.mailAccount(ctx, g)
+		mb, err := t.mailBackend(ctx, g)
 		if err != nil {
 			return draftOut{}, err
 		}
-		id, err := t.o.Backend.Mail.SaveDraft(ctx, ma, compose.Draft{From: in.From, To: in.To, Cc: in.Cc, Bcc: in.Bcc, Subject: in.Subject,
+		id, err := mb.SaveDraft(ctx, compose.Draft{From: in.From, To: in.To, Cc: in.Cc, Bcc: in.Bcc, Subject: in.Subject,
 			Text: in.Text, HTML: in.HTML, InReplyTo: in.InReplyTo, References: in.References}, in.DraftID)
 		var kept *mail.DraftKept
 		if errors.As(err, &kept) {
@@ -887,18 +933,51 @@ func (t *tools) register(s *sdk.Server) {
 		if _, err := c.acc.MayDraft(g.Address); err != nil {
 			return okOut{}, err
 		}
-		ma, err := t.mailAccount(ctx, g)
+		mb, err := t.mailBackend(ctx, g)
 		if err != nil {
 			return okOut{}, err
 		}
-		if err := t.o.Backend.Mail.DeleteDraft(ctx, ma, in.ID); err != nil {
+		if err := mb.DeleteDraft(ctx, in.ID); err != nil {
 			return okOut{}, err
 		}
 		return okOut{true}, nil
 	})
 
+	t.registerOutOfOffice(s)
 	t.registerCalendar(s)
 	t.registerContacts(s)
+}
+
+// quota is the account's storage when its server tells it; a failure
+// only leaves it out.
+func (t *tools) quota(ctx context.Context, mb mail.Backend) (mail.Quota, bool) {
+	if !mb.Capabilities().Quota {
+		return mail.Quota{}, false
+	}
+	q, err := mb.Quota(ctx)
+	if err != nil {
+		if !errors.Is(err, mail.ErrNotSupported) {
+			t.log.Info("mcp: quota not read", "err", err)
+		}
+		return mail.Quota{}, false
+	}
+	return q, true
+}
+
+// sharedMailboxes are the shared mailboxes the account may use; a
+// failure only leaves them out.
+func (t *tools) sharedMailboxes(ctx context.Context, mb mail.Backend) []mail.Mailbox {
+	if !mb.Capabilities().Shared {
+		return nil
+	}
+	list, err := mb.Mailboxes(ctx)
+	if err != nil {
+		if !errors.Is(err, mail.ErrNotSupported) {
+			t.log.Info("mcp: shared mailboxes not listed", "err", err)
+		}
+		return nil
+	}
+	return list
 }
 
 func parseDay(field, s string) (time.Time, error) {

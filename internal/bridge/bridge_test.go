@@ -8,7 +8,9 @@ import (
 	"github.com/ownlabs-dev/ownbridge/internal/autodetect"
 	"github.com/ownlabs-dev/ownbridge/internal/bridge"
 	"github.com/ownlabs-dev/ownbridge/internal/control"
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mcpd/mcpdtest"
+	"github.com/ownlabs-dev/ownbridge/internal/netguard"
 	"github.com/ownlabs-dev/ownbridge/internal/remote"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/remotetest"
 )
@@ -49,6 +51,59 @@ func TestRemoteTestAccount(t *testing.T) {
 	}
 }
 
+// The out-of-office server and JMAP are tested through their hooks, and
+// the capabilities come from the servers the account's mail goes
+// through.
+func TestRemoteTestHooks(t *testing.T) {
+	imapSrv, smtpSrv := mcpdtest.StartIMAP(t), mcpdtest.StartSMTP(t)
+	imapSrv.AddUser(t, "ann@example.org")
+	creds := func(port int, pin string) control.Creds {
+		return control.Creds{Host: "127.0.0.1", Port: port, TLS: remote.TLSImplicit, Username: "ann@example.org", Password: mcpdtest.Password, Pin: pin}
+	}
+	var sieveGot remote.Creds
+	var jmapURL string
+	r := &bridge.Remote{Guard: remotetest.Guard(),
+		Sieve: func(ctx context.Context, g netguard.Policy, c remote.Creds) (remote.TestResult, bool) {
+			sieveGot = c
+			return remote.TestResult{OK: true, Code: remote.CodeOK, Folders: 2}, true
+		}}
+	t0 := control.AccountTest{Address: "ann@example.org", Protocol: control.ProtocolIMAP,
+		IMAP: creds(imapSrv.Port, imapSrv.Cert.Fingerprint), SMTP: creds(smtpSrv.Port, smtpSrv.Cert.Fingerprint),
+		Sieve: control.Creds{Host: "127.0.0.1", Port: 4190, TLS: "starttls", Username: "ann@example.org", Password: mcpdtest.Password},
+		JMAP:  &control.Creds{URL: "https://jmap.example.org/.well-known/jmap", Username: "ann@example.org", Password: mcpdtest.Password}}
+	rep, err := r.TestAccount(context.Background(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Sieve == nil || !rep.Sieve.OK || rep.Sieve.Folders != nil || sieveGot.Port != 4190 || sieveGot.Password != mcpdtest.Password {
+		t.Fatalf("sieve: %+v %+v", rep.Sieve, sieveGot)
+	}
+	// No JMAP tester: reported as not available, which an IMAP account
+	// does not mind.
+	if rep.JMAP == nil || rep.JMAP.OK || rep.JMAP.Code != remote.CodeProtocol {
+		t.Fatalf("jmap: %+v", rep.JMAP)
+	}
+	if !rep.IMAP.OK || rep.Capabilities != (control.Capabilities{OutOfOffice: true}) {
+		t.Fatalf("caps: %+v %+v", rep.Capabilities, rep.IMAP)
+	}
+
+	// A JMAP account: its capabilities are the JMAP server's, and the
+	// out-of-office server is not tried.
+	sieveGot = remote.Creds{}
+	r.JMAP = func(ctx context.Context, g netguard.Policy, url string, c remote.Creds) (remote.TestResult, mail.Capabilities) {
+		jmapURL = url
+		return remote.TestResult{OK: true, Code: remote.CodeOK, Folders: 5}, mail.Capabilities{OutOfOffice: true, SenderIdentities: true, CrossFolderSort: true}
+	}
+	t0.Protocol = control.ProtocolJMAP
+	rep, _ = r.TestAccount(context.Background(), t0)
+	if rep.JMAP == nil || !rep.JMAP.OK || *rep.JMAP.Folders != 5 || jmapURL != "https://jmap.example.org/.well-known/jmap" || rep.Sieve != nil || sieveGot.Host != "" {
+		t.Fatalf("jmap: %+v %+v", rep.JMAP, rep.Sieve)
+	}
+	if rep.Capabilities != (control.Capabilities{OutOfOffice: true, SenderIdentities: true, CrossFolderSort: true}) {
+		t.Fatalf("caps: %+v", rep.Capabilities)
+	}
+}
+
 type fakeDetector struct{}
 
 func (fakeDetector) Detect(ctx context.Context, address string) (autodetect.Result, error) {
@@ -62,8 +117,14 @@ func TestRemoteAutodetect(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d.IMAP != (control.ServerSettings{Host: "imap.example.org", Port: 993, TLS: "tls"}) || d.SMTP.TLS != "starttls" ||
-		d.CalDAVURL != "https://dav.example.org/" || d.Source != "builtin" {
+		d.CalDAVURL != "https://dav.example.org/" || d.Source != "builtin" || d.JMAPURL != "" {
 		t.Fatalf("%+v", d)
+	}
+	r := &bridge.Remote{Detector: fakeDetector{}, DiscoverJMAP: func(ctx context.Context, g netguard.Policy, address string) (string, error) {
+		return "https://jmap.example.org/.well-known/jmap", nil
+	}}
+	if d, err := r.Autodetect(context.Background(), "ann@example.org"); err != nil || d.JMAPURL != "https://jmap.example.org/.well-known/jmap" {
+		t.Fatalf("%+v %v", d, err)
 	}
 }
 
@@ -111,7 +172,7 @@ func TestAccountChangeDropsConnections(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		list, err := e.Mail.Folders(ctx, ma)
+		list, err := ma.Folders(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}

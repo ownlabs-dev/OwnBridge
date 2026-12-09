@@ -1,4 +1,4 @@
-package mail
+package imapdriver
 
 import (
 	"bytes"
@@ -13,55 +13,10 @@ import (
 	goimap "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mail/mailid"
 	"github.com/ownlabs-dev/ownbridge/internal/msgtext"
 )
-
-// Address, Attachment and AttachmentData are msgtext's.
-type (
-	Address        = msgtext.Address
-	Attachment     = msgtext.Attachment
-	AttachmentData = msgtext.AttachmentData
-)
-
-// Summary is a message as a list shows it.
-type Summary struct {
-	ID       string
-	Mailbox  string // the account's address
-	Folder   string // the folder's name with "/"
-	From     []Address
-	To       []Address
-	Cc       []Address
-	Subject  string
-	Date     time.Time // the Date header, else when the message arrived
-	Received time.Time // when the message arrived (INTERNALDATE)
-	Snippet  string
-	Unread   bool
-	Flagged  bool
-	Answered bool
-	Draft    bool
-	Keywords []string
-	Size     int64
-	// HasAttachments: the message has an attachment that is not shown
-	// within it (from BODYSTRUCTURE).
-	HasAttachments bool
-}
-
-// Message is one message with its text.
-type Message struct {
-	Summary
-	ReplyTo    []Address
-	Bcc        []Address
-	MessageID  string
-	InReplyTo  []string
-	References []string
-	// Text is the plain text, or the HTML turned into text (FromHTML), at
-	// most msgtext.MaxTextBytes (TextCut when there was more).
-	Text        string
-	TextCut     bool
-	FromHTML    bool
-	Attachments []Attachment
-}
 
 const (
 	// snippetBytes is how much of the first text part a summary reads.
@@ -99,10 +54,10 @@ type meta struct {
 func (x *session) locate(ctx context.Context, s string) (mailid.ID, folderInfo, error) {
 	id, err := mailid.Parse(s)
 	if err != nil {
-		return mailid.ID{}, folderInfo{}, &InvalidError{Msg: err.Error()}
+		return mailid.ID{}, folderInfo{}, &mail.InvalidError{Msg: err.Error()}
 	}
-	if id.Account != x.a.accountAddr() {
-		return mailid.ID{}, folderInfo{}, ErrNotFound
+	if id.Account != x.a.Addr() {
+		return mailid.ID{}, folderInfo{}, mail.ErrNotFound
 	}
 	fl, err := x.list(ctx)
 	if err != nil {
@@ -110,14 +65,14 @@ func (x *session) locate(ctx context.Context, s string) (mailid.ID, folderInfo, 
 	}
 	f, ok := fl.byServer(id.Folder)
 	if !ok || f.noSelect {
-		return mailid.ID{}, folderInfo{}, ErrNotFound
+		return mailid.ID{}, folderInfo{}, mail.ErrNotFound
 	}
 	uv, err := x.open(f.server)
 	if err != nil {
 		return mailid.ID{}, folderInfo{}, err
 	}
 	if uv != id.UIDValidity {
-		return mailid.ID{}, folderInfo{}, ErrNotFound
+		return mailid.ID{}, folderInfo{}, mail.ErrNotFound
 	}
 	return id, f, nil
 }
@@ -246,7 +201,7 @@ func (x *session) fetchSnippets(ms map[uint32]*meta) error {
 			}
 		}
 		if failed != nil {
-			if err := x.fail(failed); errors.Is(err, ErrUnavailable) {
+			if err := x.fail(failed); errors.Is(err, mail.ErrUnavailable) {
 				return err
 			}
 			// A server that refuses the partial fetch of a part: no
@@ -346,17 +301,17 @@ func decodeSnippet(data []byte, cut bool, part *goimap.BodyStructureSinglePart) 
 }
 
 // summary makes the Summary of a fetched message.
-func (x *session) summary(f folderInfo, uv uint32, m *meta) Summary {
-	s := Summary{
-		ID:      mailid.Format(mailid.ID{Account: x.a.accountAddr(), Folder: f.server, UIDValidity: uv, UID: m.uid}),
-		Mailbox: x.a.accountAddr(), Folder: f.name,
-		From: []Address{}, To: []Address{}, Cc: []Address{}, Keywords: []string{},
+func (x *session) summary(f folderInfo, uv uint32, m *meta) mail.Summary {
+	s := mail.Summary{
+		ID:      mailid.Format(mailid.ID{Account: x.a.Addr(), Folder: f.server, UIDValidity: uv, UID: m.uid}),
+		Mailbox: x.a.Addr(), Folder: f.name,
+		From: []mail.Address{}, To: []mail.Address{}, Cc: []mail.Address{}, Keywords: []string{},
 		Date: m.received, Received: m.received, Snippet: m.snippet, Size: m.size, HasAttachments: m.hasAtt,
 		Unread: !hasFlag(m.flags, goimap.FlagSeen), Flagged: hasFlag(m.flags, goimap.FlagFlagged),
 		Answered: hasFlag(m.flags, goimap.FlagAnswered), Draft: hasFlag(m.flags, goimap.FlagDraft),
 	}
 	for _, fl := range m.flags {
-		if fl != "" && fl[0] != '\\' && validKeyword(fl) {
+		if fl != "" && fl[0] != '\\' && mail.ValidKeyword(fl) {
 			s.Keywords = append(s.Keywords, fl)
 		}
 	}
@@ -402,7 +357,7 @@ func (x *session) fetchBody(uid uint32, size int64, fn func(r io.Reader) error) 
 		return fnErr
 	}
 	if !found {
-		return ErrNotFound
+		return mail.ErrNotFound
 	}
 	return nil
 }
@@ -411,7 +366,7 @@ func (x *session) fetchBody(uid uint32, size int64, fn func(r io.Reader) error) 
 // ErrTooLarge).
 func (x *session) fetchRaw(uid uint32, size, max int64) ([]byte, error) {
 	if size > max {
-		return nil, ErrTooLarge
+		return nil, mail.ErrTooLarge
 	}
 	var raw []byte
 	err := x.fetchBody(uid, size, func(r io.Reader) error {
@@ -420,12 +375,12 @@ func (x *session) fetchRaw(uid uint32, size, max int64) ([]byte, error) {
 			return err
 		}
 		if int64(len(b)) > max {
-			return ErrTooLarge
+			return mail.ErrTooLarge
 		}
 		raw = b
 		return nil
 	})
-	if err != nil && !errors.Is(err, ErrTooLarge) && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrUnavailable) {
+	if err != nil && !errors.Is(err, mail.ErrTooLarge) && !errors.Is(err, mail.ErrNotFound) && !errors.Is(err, mail.ErrUnavailable) {
 		// A read failure inside fn is a broken connection.
 		x.broken = true
 		return nil, err
@@ -459,15 +414,15 @@ func (x *session) one(id mailid.ID) (*meta, error) {
 	}
 	m := ms[id.UID]
 	if m == nil {
-		return nil, ErrNotFound
+		return nil, mail.ErrNotFound
 	}
 	return m, nil
 }
 
 // Message reads one message (its text at most msgtext.MaxTextBytes). With
 // markRead it is marked as read afterwards.
-func (s *Service) Message(ctx context.Context, a *Account, id string, markRead bool) (Message, error) {
-	var out Message
+func (s *Service) Message(ctx context.Context, a *mail.Account, id string, markRead bool) (mail.Message, error) {
+	var out mail.Message
 	err := s.with(ctx, a, func(x *session) error {
 		mid, f, err := x.locate(ctx, id)
 		if err != nil {
@@ -501,8 +456,8 @@ func (s *Service) Message(ctx context.Context, a *Account, id string, markRead b
 }
 
 // message makes a Message of a summary and the parsed message.
-func message(s Summary, p msgtext.Message, ok bool) Message {
-	out := Message{Summary: s, ReplyTo: []Address{}, Bcc: []Address{}, InReplyTo: []string{}, References: []string{}, Attachments: []Attachment{}}
+func message(s mail.Summary, p msgtext.Message, ok bool) mail.Message {
+	out := mail.Message{Summary: s, ReplyTo: []mail.Address{}, Bcc: []mail.Address{}, InReplyTo: []string{}, References: []string{}, Attachments: []mail.Attachment{}}
 	if !ok {
 		return out
 	}
@@ -523,11 +478,11 @@ func message(s Summary, p msgtext.Message, ok bool) Message {
 
 // Attachment returns attachment index (Attachment.Index, from 1) of a
 // message, at most msgtext.MaxAttachmentBytes.
-func (s *Service) Attachment(ctx context.Context, a *Account, id string, index int) (AttachmentData, error) {
+func (s *Service) Attachment(ctx context.Context, a *mail.Account, id string, index int) (mail.AttachmentData, error) {
 	if index < 1 {
-		return AttachmentData{}, invalid("attachments are numbered from 1, as get_message lists them")
+		return mail.AttachmentData{}, invalid("attachments are numbered from 1, as get_message lists them")
 	}
-	var out AttachmentData
+	var out mail.AttachmentData
 	err := s.with(ctx, a, func(x *session) error {
 		mid, _, err := x.locate(ctx, id)
 		if err != nil {
@@ -546,9 +501,9 @@ func (s *Service) Attachment(ctx context.Context, a *Account, id string, index i
 		}
 		switch {
 		case errors.Is(aerr, msgtext.ErrNoAttachment):
-			return ErrNotFound
+			return mail.ErrNotFound
 		case errors.Is(aerr, msgtext.ErrAttachmentTooLarge):
-			return &InvalidError{Msg: aerr.Error()}
+			return &mail.InvalidError{Msg: aerr.Error()}
 		}
 		return aerr
 	})

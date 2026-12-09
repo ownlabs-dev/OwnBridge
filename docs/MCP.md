@@ -84,11 +84,18 @@ connect the programs again.
   `search_contacts` without `mailbox` (and without a calendar or address
   book id) work on every account of the space that has calendars or
   contacts and allows reading them.
-- Message ids look like
-  `<account address>/<base64url folder name>/<uidvalidity>/<uid>` but are
-  opaque: programs pass them back unchanged. After a folder is renamed or
-  the server changes its UIDVALIDITY, old ids answer "not found" instead of
-  naming another message.
+- Message ids start with the account's address and are otherwise opaque:
+  programs pass them back unchanged. For accounts reached over IMAP they
+  look like `<account address>/<base64url folder name>/<uidvalidity>/<uid>`;
+  after a folder is renamed or the server changes its UIDVALIDITY, old ids
+  answer "not found" instead of naming another message. Accounts reached
+  over JMAP will have ids like `<account address>/j/<email id>`.
+- What an account offers besides mail depends on its servers, as the
+  connection test in OwnBridge found it: the out-of-office reply
+  (ManageSieve with the vacation extension, or JMAP), its storage (quota)
+  and shared mailboxes. Tools for them are offered when at least one
+  account of the space has them; for an account without, they answer with
+  a sentence saying so.
 - Moving or copying between two accounts is not supported; the
   destination must be in the message's account.
 - Errors are short fixed sentences ("Not found: …", "The mail server did not
@@ -105,6 +112,8 @@ Per account in a space, narrowed by the access ([Usage.md](Usage.md#rights)):
 | `drafts` | `save_draft`, `delete_draft` |
 | `organise` | `set_flags`, `move_messages`, `copy_messages`, `delete_messages`, `create_folder`, `rename_folder`, `delete_folder` |
 | `send` | `send_message`, `reply_message`, `forward_message` |
+| `read`, where the server has an out-of-office reply | `get_out_of_office` |
+| `organise`, where the server has an out-of-office reply | `set_out_of_office`; turning the reply **on** also needs `send` with the policy "to anyone" and without confirmation, because it answers every sender without asking |
 | calendar `read` | `list_calendars`, `search_events`, `get_event` |
 | calendar `write` | `create_event`, `update_event`, `delete_event` |
 | contacts `read` | `list_address_books`, `search_contacts`, `get_contact` |
@@ -126,7 +135,7 @@ the structured content carries the same answer unfenced.
 
 | Tool | Right | Input → Output |
 |------|-------|----------------|
-| `list_mailboxes` | read | (none) → `{mailboxes:[{address, display_name?, own, shared, rights[], send_as[], send_on_behalf[]}]}` |
+| `list_mailboxes` | read | (none) → `{mailboxes:[{address, display_name?, own, shared, rights[], send_as[], send_on_behalf[], quota?}]}`; `quota` is `{used_bytes, limit_bytes?, used_messages?, limit_messages?}` where the server tells it; an account whose server lists shared and other people's mailboxes is followed by them (`shared`, `rights` at most the account's `read`/`write`, empty `send_as`); their folders are reached through the account's folders |
 | `list_folders` | read | `mailbox?` → `{mailbox, folders:[{id, name, role?, total, unread}]}`; `role` is `inbox`, `sent`, `drafts`, `trash`, `junk` or `archive` |
 | `search_messages` | read | `mailbox?`, `folder?` (omit: all folders), `from?`, `to?` (To or Cc), `subject?`, `text?` (each at most 1000 characters), `since?`, `before?` (YYYY-MM-DD, arrival day), `unread?`, `flagged?`, `has_attachment?`, `limit?` (≤50, default 50), `cursor?` → `{messages:[summary], next_cursor?, stopped?}`, newest first |
 | `get_message` | read | `id`, `mark_read?` (default: leave it unread) → `summary` plus `reply_to[]`, `bcc[]`, `message_id?`, `in_reply_to[]`, `references[]`, `text` (fenced, at most 200 KB), `text_cut?`, `from_html?`, `attachments:[{index, filename?, content_type, size, inline?}]` |
@@ -144,6 +153,8 @@ the structured content carries the same answer unfenced.
 | `send_message` | send | `mailbox?`, `from?`, `to[]`, `cc[]`, `bcc[]`, `subject?`, `text?`, `html?`, `attachments[]`, `draft_id?` (alone: sends the draft as saved; it is removed once sent) → `sentOut` |
 | `reply_message` | send | `id`, `reply_all?`, `text`, `html?`, `from?`, `cc[]`, `bcc[]`, `attachments[]` → `sentOut`; the original is quoted and marked answered |
 | `forward_message` | send | `id`, `to[]`, `cc[]`, `bcc[]`, `text?`, `from?`, `attachments[]` → `sentOut`; the original goes along whole, as an attachment |
+| `get_out_of_office` | read (server with an out-of-office reply) | `mailbox?` → `oooOut` |
+| `set_out_of_office` | organise (on: send to anyone, no confirmation) | `mailbox?`, `enabled`, `subject?`, `text?` (needed when enabled, at most 8 KB), `start?`, `end?` (YYYY-MM-DD), `zone?` (e.g. `+0100`), `days?` (1 to 90, default 7) → `oooOut` |
 
 - `summary` is `{id, mailbox, folder, from[], to[], cc[], subject, date,
   received, snippet, unread, flagged, answered, draft, keywords[], size,
@@ -160,6 +171,10 @@ the structured content carries the same answer unfenced.
   out (no copy in Sent, draft not removed, original not marked). A message
   that waits for a person has `pending: true`, `confirm_hint` (a sentence
   the program can pass on) and an empty `message_id`.
+- `oooOut` is `{enabled, on, subject?, text?, start?, end?, zone?, days?,
+  hand_written?}`: `on` is enabled and within its days today;
+  `hand_written` means the reply is part of filters written in a mail
+  program, which OwnBridge never replaces.
 - `search_messages` reads at most 256 MB of mail and runs at most 10
   seconds per call; then it answers with `stopped: true` and a
   `next_cursor` to go on with (same other arguments).
@@ -210,18 +225,21 @@ differences:
 
 | What | OwnMail | OwnBridge |
 |------|---------|-----------|
-| Out-of-office | `get_out_of_office`, `set_out_of_office` | not offered (they would need ManageSieve) |
+| Out-of-office | `get_out_of_office`, `set_out_of_office` for mailboxes you manage | the same names, inputs and outputs, offered only for accounts whose server has an out-of-office reply (ManageSieve with vacation, or JMAP); turning it on needs `send` with the policy "to anyone" (OwnMail: the right to send outside) and no confirmation, off needs `organise` |
 | `list_mailboxes` `rights` | `read`, `write`, `manage`, `send-as`, `send-on-behalf` (sharing rights) | `read`, `write` (drafts or organise), and `send-inside` (only to the allowlist) or `send-outside` (to anyone), the names of OwnMail's access scopes; no `manage` |
 | `list_mailboxes` `own` | your own mailbox | the space's default account, the one used when a tool names no mailbox |
-| `list_mailboxes` `shared`, `send_on_behalf` | shared and delegated mailboxes | always `false` and `[]` |
+| `list_mailboxes` `shared`, `send_on_behalf` | shared and delegated mailboxes | the accounts have `shared: false`; shared and other people's mailboxes their server lists follow their account with `shared`, `rights` and empty `send_as`; `send_on_behalf` is always `[]` |
+| `list_mailboxes` `quota` | – | added: `{used_bytes, limit_bytes?, used_messages?, limit_messages?}` where the server tells it |
+| `list_mailboxes` text | plain JSON | fenced as data like the other tools that return server text (names of shared mailboxes come from the server); the structured content is the same |
 | `send_as` | aliases and mailboxes you may send as | the account's address and its sender addresses |
 | `sentOut` | `message_id`, `sent_copy_id?`, `warning?` | the same, plus `pending` and `confirm_hint` when the message waits for a person; `message_id` is then empty |
 | `set_flags`, `move_messages`, `copy_messages`, `delete_messages` | `{done, not_found, new_ids?, flags?}` | the same, plus `warning?` |
 | `move_messages`, `copy_messages` | between mailboxes of one server | only within the messages' own account |
 | Sending | through OwnMail's own submission | through the account's SMTP server, with OwnBridge's sent copy (above) |
 
-Every addition is an optional field; nothing was renamed or removed apart
-from the out-of-office tools.
+Every addition is an optional field; nothing was renamed or removed. The
+out-of-office tools are missing where an account's server has no
+out-of-office reply.
 
 ## Calendar tools
 

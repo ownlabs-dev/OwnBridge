@@ -345,8 +345,10 @@ func writeJSONError(w http.ResponseWriter, status int, msg string) {
 // ---- Rights and servers ----
 
 // rights is the set of tool groups a space offers: a group is there when
-// at least one account allows it. Reading mail is always there.
-type rights uint8
+// at least one account allows it. Reading mail is always there. The
+// out-of-office groups also need the account's server to offer it
+// (control.Capabilities, found by the connection test).
+type rights uint16
 
 const (
 	rightDrafts rights = 1 << iota
@@ -356,6 +358,8 @@ const (
 	rightCalendarWrite
 	rightContactsRead
 	rightContactsWrite
+	rightOutOfOfficeRead
+	rightOutOfOfficeWrite
 )
 
 const rightRead rights = 0
@@ -384,6 +388,12 @@ func rightsOf(acc *control.Access) rights {
 		case control.RightRead:
 			r |= rightContactsRead
 		}
+		if g.Capabilities.OutOfOffice {
+			r |= rightOutOfOfficeRead
+			if g.Organise {
+				r |= rightOutOfOfficeWrite
+			}
+		}
 	}
 	return r
 }
@@ -391,7 +401,7 @@ func rightsOf(acc *control.Access) rights {
 func (r rights) has(need rights) bool { return r&need == need }
 
 // servers holds one MCP server per set of rights, so a program lists only
-// the tools it may use. There are at most 128 sets, each built on first
+// the tools it may use. There are at most 512 sets, each built on first
 // use. The instructions name the space, so they are filled in per request
 // (a middleware on initialize).
 type servers struct {

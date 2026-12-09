@@ -54,7 +54,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{Env: mcpdtest.New(t, publicURL)}
-	e.h = New(Options{Control: e.Control, OAuth: fakeOAuth{}, Backend: &Backend{Mail: e.Mail, Accounts: e.Accounts},
+	e.h = New(Options{Control: e.Control, OAuth: fakeOAuth{}, Backend: &Backend{Accounts: e.Accounts},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test"})
 	mux := http.NewServeMux()
 	e.h.Mount(mux)
@@ -249,7 +249,7 @@ func TestToolsPerRights(t *testing.T) {
 	if got := toolNames(t, e.connect("/mcp/"+org.Slug, e.Token(e.ann, org.ID, false, false))); !slices.Equal(got, sorted(readTools, organiseTools)) {
 		t.Fatalf("organise: %v", got)
 	}
-	// Out-of-office tools are never offered.
+	// Out-of-office tools are offered only where a server has one.
 	for _, n := range all {
 		if strings.Contains(n, "out_of_office") {
 			t.Fatal(n)

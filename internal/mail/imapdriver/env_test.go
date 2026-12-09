@@ -1,4 +1,4 @@
-package mail
+package imapdriver
 
 import (
 	"bytes"
@@ -17,6 +17,7 @@ import (
 	"github.com/emersion/go-sasl"
 	gosmtp "github.com/emersion/go-smtp"
 
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/remote"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/imap"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/remotetest"
@@ -228,7 +229,7 @@ type env struct {
 	imap *imapServer
 	smtp *smtpServer
 	svc  *Service
-	acc  *Account
+	acc  *mail.Account
 }
 
 var stdFolders = []string{"Sent", "Drafts", "Trash", "Junk", "Archive"}
@@ -242,9 +243,9 @@ func newEnv(t *testing.T, full bool, folders ...string) *env {
 	pool := imap.NewPool(imap.Dialer{Guard: remotetest.Guard(), Timeout: 10 * time.Second})
 	t.Cleanup(pool.Close)
 	e.svc = &Service{Pool: pool, SMTPGuard: remotetest.Guard()}
-	e.acc = &Account{
+	e.acc = &mail.Account{
 		ID: "acc-1", Address: "Ann@Example.org", DisplayName: "Ann Example",
-		Identities: []string{"Ann Work <ann@work.example>"}, SentCopy: SentCopyAuto,
+		Identities: []string{"Ann Work <ann@work.example>"}, SentCopy: mail.SentCopyAuto,
 		IMAP: func(context.Context) (remote.Creds, error) { return e.imap.creds(), nil },
 		SMTP: func(context.Context) (remote.Creds, error) { return e.smtp.creds(), nil },
 	}

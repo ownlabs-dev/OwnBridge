@@ -1,4 +1,4 @@
-package mail
+package imapdriver
 
 import (
 	"context"
@@ -12,46 +12,16 @@ import (
 	goimap "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mail/mailid"
 )
-
-// Query is a search in one folder or all folders of an account. Empty
-// fields do not restrict; text fields match without case (as the server
-// matches).
-type Query struct {
-	Folder  string // "" for all folders
-	From    string
-	To      string // To or Cc
-	Subject string
-	Text    string // anywhere: header fields and text
-	// Since and Before compare the day the message arrived: Since from that
-	// day on, Before up to the day before.
-	Since, Before time.Time
-	Unread        bool
-	Flagged       bool
-	HasAttachment bool
-	// Cursor continues an earlier search with the same query.
-	Cursor string
-	// Limit is the page size, at most PageSize (0: PageSize).
-	Limit int
-}
-
-// Page is one page of a search.
-type Page struct {
-	Messages []Summary
-	// Cursor continues the search; "" when it is complete.
-	Cursor string
-	// Stopped: the search ended this page early because it read as much as
-	// one call may (SearchBytes, SearchTime); Cursor goes on from there.
-	Stopped bool
-}
 
 // maxSearchText bounds each text criterion.
 const maxSearchText = 1000
 
 // criteria turns a query into IMAP SEARCH criteria. HasAttachment is not
 // among them (IMAP cannot search for it); it is checked on BODYSTRUCTURE.
-func (q Query) criteria() (*goimap.SearchCriteria, error) {
+func criteria(q mail.Query) (*goimap.SearchCriteria, error) {
 	c := &goimap.SearchCriteria{}
 	for _, t := range []struct{ what, v string }{{"from", q.From}, {"to", q.To}, {"subject", q.Subject}, {"text", q.Text}} {
 		if len(t.v) > maxSearchText || strings.ContainsFunc(t.v, unicode.IsControl) {
@@ -124,25 +94,25 @@ func (x *session) searchUIDs(c *goimap.SearchCriteria) ([]uint32, error) {
 // UID) first within each, at most Limit per page. It stops early with
 // Stopped and a cursor when the call's byte or time budget is used up, but
 // always moves on by at least one message or folder.
-func (s *Service) Search(ctx context.Context, a *Account, q Query) (Page, error) {
+func (s *Service) Search(ctx context.Context, a *mail.Account, q mail.Query) (mail.Page, error) {
 	b := s.newBudget()
 	limit := q.Limit
-	if limit <= 0 || limit > PageSize {
-		limit = PageSize
+	if limit <= 0 || limit > mail.PageSize {
+		limit = mail.PageSize
 	}
-	crit, err := q.criteria()
+	crit, err := criteria(q)
 	if err != nil {
-		return Page{}, err
+		return mail.Page{}, err
 	}
 	var cur *mailid.Cursor
 	if q.Cursor != "" {
 		c, err := mailid.DecodeCursor(q.Cursor)
-		if err != nil || c.Account != a.accountAddr() {
-			return Page{}, &InvalidError{Msg: mailid.ErrInvalidCursor.Error()}
+		if err != nil || c.Account != a.Addr() {
+			return mail.Page{}, &mail.InvalidError{Msg: mailid.ErrInvalidCursor.Error()}
 		}
 		cur = &c
 	}
-	page := Page{Messages: []Summary{}}
+	page := mail.Page{Messages: []mail.Summary{}}
 	err = s.with(ctx, a, func(x *session) error {
 		fl, err := x.list(ctx)
 		if err != nil {
@@ -183,7 +153,7 @@ func (s *Service) Search(ctx context.Context, a *Account, q Query) (Page, error)
 			}
 			f := folders[fi]
 			uv, err := x.open(f.server)
-			if errors.Is(err, ErrNotFound) && q.Folder == "" {
+			if errors.Is(err, mail.ErrNotFound) && q.Folder == "" {
 				continue // deleted meanwhile
 			} else if err != nil {
 				return err
@@ -191,7 +161,7 @@ func (s *Service) Search(ctx context.Context, a *Account, q Query) (Page, error)
 			c := *crit
 			if cur != nil && fi == cur.Folder && uv == cur.UIDValidity {
 				if cur.Before <= 1 {
-					pos, moved = &mailid.Cursor{Account: a.accountAddr(), Folder: fi, UIDValidity: uv, Before: 1}, true
+					pos, moved = &mailid.Cursor{Account: a.Addr(), Folder: fi, UIDValidity: uv, Before: 1}, true
 					continue
 				}
 				c.UID = []goimap.UIDSet{{{Start: 1, Stop: goimap.UID(cur.Before - 1)}}}
@@ -218,7 +188,7 @@ func (s *Service) Search(ctx context.Context, a *Account, q Query) (Page, error)
 					if err := ctx.Err(); err != nil {
 						return err
 					}
-					pos, moved = &mailid.Cursor{Account: a.accountAddr(), Folder: fi, UIDValidity: uv, Before: u}, true
+					pos, moved = &mailid.Cursor{Account: a.Addr(), Folder: fi, UIDValidity: uv, Before: u}, true
 					m := ms[u]
 					if m == nil {
 						continue // expunged meanwhile
@@ -230,12 +200,12 @@ func (s *Service) Search(ctx context.Context, a *Account, q Query) (Page, error)
 					page.Messages = append(page.Messages, x.summary(f, uv, m))
 				}
 			}
-			pos, moved = &mailid.Cursor{Account: a.accountAddr(), Folder: fi, UIDValidity: uv, Before: 1}, true
+			pos, moved = &mailid.Cursor{Account: a.Addr(), Folder: fi, UIDValidity: uv, Before: 1}, true
 		}
 		return nil
 	})
 	if err != nil {
-		return Page{}, err
+		return mail.Page{}, err
 	}
 	return page, nil
 }
@@ -261,9 +231,9 @@ type threadHit struct {
 // In-Reply-To for the ids the conversation names, in the message's folder
 // and the sent folder, following new ids a few rounds. stopped tells that
 // the call's budget ended the lookup early.
-func (s *Service) Thread(ctx context.Context, a *Account, id string) ([]Summary, bool, error) {
+func (s *Service) Thread(ctx context.Context, a *mail.Account, id string) ([]mail.Summary, bool, error) {
 	b := s.newBudget()
-	var out []Summary
+	var out []mail.Summary
 	stopped := false
 	err := s.with(ctx, a, func(x *session) error {
 		mid, f, err := x.locate(ctx, id)
@@ -283,7 +253,7 @@ func (s *Service) Thread(ctx context.Context, a *Account, id string) ([]Summary,
 			if err != nil {
 				return err
 			}
-			ms, err := x.fetchMeta(limitNewest(uids, MaxThread), false)
+			ms, err := x.fetchMeta(limitNewest(uids, mail.MaxThread), false)
 			if err != nil {
 				return err
 			}
@@ -303,8 +273,8 @@ func (s *Service) Thread(ctx context.Context, a *Account, id string) ([]Summary,
 		}
 		// Newest first, so the cut keeps the latest messages.
 		slices.SortFunc(list, func(p, q threadHit) int { return q.m.received.Compare(p.m.received) })
-		if len(list) > MaxThread {
-			list = list[:MaxThread]
+		if len(list) > mail.MaxThread {
+			list = list[:mail.MaxThread]
 		}
 		// Snippets per folder.
 		byFolder := map[string][]threadHit{}
@@ -313,7 +283,7 @@ func (s *Service) Thread(ctx context.Context, a *Account, id string) ([]Summary,
 		}
 		for server, hs := range byFolder {
 			if _, err := x.open(server); err != nil {
-				if errors.Is(err, ErrNotFound) {
+				if errors.Is(err, mail.ErrNotFound) {
 					continue
 				}
 				return err
@@ -329,7 +299,7 @@ func (s *Service) Thread(ctx context.Context, a *Account, id string) ([]Summary,
 				out = append(out, x.summary(h.f, h.uv, h.m))
 			}
 		}
-		slices.SortFunc(out, func(p, q Summary) int {
+		slices.SortFunc(out, func(p, q mail.Summary) int {
 			if c := p.Date.Compare(q.Date); c != 0 {
 				return c
 			}
@@ -395,7 +365,7 @@ func (x *session) threadSearch(ctx context.Context, b *budget, f folderInfo, sel
 		return false, err
 	}
 	folders := []folderInfo{f}
-	if sent, ok := fl.role(RoleSent); ok && sent.server != f.server && !sent.noSelect {
+	if sent, ok := fl.role(mail.RoleSent); ok && sent.server != f.server && !sent.noSelect {
 		folders = append(folders, sent)
 	}
 	known := map[string]bool{}
@@ -417,7 +387,7 @@ func (x *session) threadSearch(ctx context.Context, b *budget, f folderInfo, sel
 		queue = nil
 		for _, fo := range folders {
 			uv, err := x.open(fo.server)
-			if errors.Is(err, ErrNotFound) {
+			if errors.Is(err, mail.ErrNotFound) {
 				continue
 			} else if err != nil {
 				return false, err

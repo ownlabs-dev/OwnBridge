@@ -50,6 +50,10 @@ type AccountGrant struct {
 	// Calendar and Contacts are RightNone, RightRead or RightWrite.
 	Calendar string
 	Contacts string
+	// Capabilities are what the account's servers offered at the last
+	// connection test (tools for them are offered when one account of the
+	// space has them).
+	Capabilities Capabilities
 }
 
 // Access is a program's way into one space, resolved from an access token
@@ -174,7 +178,7 @@ func (s *Service) resolve(ctx context.Context, ac store.Access, slug string, own
 func grantOf(acc store.Account, r store.SpaceAccount, ac store.Access) AccountGrant {
 	g := AccountGrant{AccountID: acc.ID, Address: acc.Address, DisplayName: acc.DisplayName, Identities: []Identity{},
 		Read: true, Drafts: r.Drafts, Organise: r.Organise, Send: r.Send, SendPolicy: r.SendPolicy, Confirm: r.Confirm,
-		Allowed: slices.Clone(r.Allowed), Calendar: r.Calendar, Contacts: r.Contacts}
+		Allowed: slices.Clone(r.Allowed), Calendar: r.Calendar, Contacts: r.Contacts, Capabilities: capabilitiesOf(acc.Capabilities)}
 	for _, id := range acc.Identities {
 		g.Identities = append(g.Identities, Identity{Address: id.Address, DisplayName: id.DisplayName})
 	}

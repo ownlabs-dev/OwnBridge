@@ -42,7 +42,7 @@ const (
 	// userKeyPurpose is followed by the user id.
 	userKeyPurpose = "ownbridge user key\x00"
 	// accountPurpose is followed by the account id, "\x00" and the kind
-	// ("imap", "smtp" or "dav").
+	// ("imap", "smtp", "dav" or "jmap").
 	accountPurpose = "ownbridge account secret\x00"
 	// pendingPurpose is followed by the pending send's id.
 	pendingPurpose = "ownbridge pending send\x00"
@@ -53,6 +53,7 @@ const (
 	KindIMAP = "imap"
 	KindSMTP = "smtp"
 	KindDAV  = "dav"
+	KindJMAP = "jmap"
 )
 
 // ErrDecrypt: a sealed value does not open (another key, another purpose
@@ -224,7 +225,7 @@ type UserBox struct {
 
 func checkKind(kind string) error {
 	switch kind {
-	case KindIMAP, KindSMTP, KindDAV:
+	case KindIMAP, KindSMTP, KindDAV, KindJMAP:
 		return nil
 	}
 	return fmt.Errorf("unknown kind of account secret %q", kind)

@@ -35,6 +35,9 @@
   "/t5zlh": {
     "defaultMessage": "Waiting messages"
   },
+  "/zKI8g": {
+    "defaultMessage": "What the mail server offers"
+  },
   "0+LeKF": {
     "defaultMessage": "Connected programs"
   },
@@ -141,9 +144,6 @@
   "4S241U": {
     "defaultMessage": "Contacts"
   },
-  "4kfHKu": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}: “{host}” isn’t a server name."
-  },
   "4l6vz1": {
     "defaultMessage": "Copy"
   },
@@ -168,6 +168,9 @@
   "5sg7KC": {
     "defaultMessage": "Password"
   },
+  "5sxZPM": {
+    "defaultMessage": "Turning the out-of-office reply on would send replies the person doesn’t confirm, and in this space they confirm every message. This program may only turn it off; the person can turn it on in their mail program."
+  },
   "6Ba5pL": {
     "defaultMessage": "This page couldn't be loaded."
   },
@@ -182,6 +185,9 @@
   },
   "7gaB+7": {
     "defaultMessage": "Enter your password."
+  },
+  "7xvuR3": {
+    "defaultMessage": "OwnBridge looks for the server of the out-of-office reply on the incoming mail server. Enter it only if your provider names another one; their help may call it ManageSieve."
   },
   "8JILTo": {
     "defaultMessage": "Disconnected a program or deleted an access key"
@@ -267,9 +273,6 @@
   "BkIrZe": {
     "defaultMessage": "The server didn’t answer like a mail, calendar or contacts server. Check the server name and the port."
   },
-  "BrUXJR": {
-    "defaultMessage": "To use the password of the incoming mail server for {field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}, enter it again."
-  },
   "C2CIgC": {
     "defaultMessage": "Sending"
   },
@@ -314,6 +317,9 @@
   "D361Hm": {
     "defaultMessage": "Address part"
   },
+  "DCcn+d": {
+    "defaultMessage": "Optional. Without it, AI programs can’t read or set the out-of-office reply."
+  },
   "DkIruz": {
     "defaultMessage": "What you and your programs did, newest first. Mail content and passwords are never recorded."
   },
@@ -334,6 +340,9 @@
   },
   "EUu5ga": {
     "defaultMessage": "There is someone with the address {address} already."
+  },
+  "EVWClJ": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}: the user name isn’t valid."
   },
   "EWo6ka": {
     "defaultMessage": "The request is missing the header {header}. Reload the page."
@@ -357,6 +366,9 @@
   "Fkymld": {
     "defaultMessage": "Works until {when}"
   },
+  "FqXp+X": {
+    "defaultMessage": "Your provider offers a modern mail access. OwnBridge uses it for reading, organising and sending, and the servers above as well where needed."
+  },
   "FvanT6": {
     "defaultMessage": "Accounts"
   },
@@ -368,9 +380,6 @@
   },
   "GEnZTs": {
     "defaultMessage": "The password must have between {min} and {max} characters."
-  },
-  "GNblny": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}: the user name isn’t valid."
   },
   "GcPFLS": {
     "defaultMessage": "Work"
@@ -389,6 +398,9 @@
   },
   "H6ZU6N": {
     "defaultMessage": "Couldn’t load the spaces"
+  },
+  "H6w4yq": {
+    "defaultMessage": "Password for the modern mail access"
   },
   "HAlOn1": {
     "defaultMessage": "Name"
@@ -452,17 +464,11 @@
   "K/JSDv": {
     "defaultMessage": "“{slug}” can’t be used in an address. Use 1 to 40 lower-case letters, digits and dashes."
   },
-  "K/P6lV": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}} changed: enter the password again."
-  },
   "KA49cr": {
     "defaultMessage": "Shown to you and to AI programs, like “Work” or “Family”."
   },
   "KBgMdD": {
     "defaultMessage": "Since {when}"
-  },
-  "KGHujS": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}: the certificate’s fingerprint must have 64 hexadecimal characters."
   },
   "KNhOms": {
     "defaultMessage": "works"
@@ -530,11 +536,17 @@
   "M7sVUh": {
     "defaultMessage": "You were signed out. Sign in again to continue where you left off."
   },
+  "MB0+zr": {
+    "defaultMessage": "This account has no modern mail access."
+  },
   "MFj+fz": {
     "defaultMessage": "ann@example.com or @example.com"
   },
   "MJLn8Z": {
     "defaultMessage": "At least {count} characters."
+  },
+  "MOm8GI": {
+    "defaultMessage": "Storage used"
   },
   "MUjsw2": {
     "defaultMessage": "Sign in to connect a program to OwnBridge."
@@ -563,6 +575,9 @@
   },
   "MvZzV+": {
     "defaultMessage": "The space {name} was created. Choose what programs may do with its accounts."
+  },
+  "N+/1Um": {
+    "defaultMessage": "To use the password of the incoming mail server for {field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}, enter it again."
   },
   "N5CJlC": {
     "defaultMessage": "To anyone"
@@ -621,14 +636,23 @@
   "PfW4AI": {
     "defaultMessage": "No limit"
   },
+  "PgJGHT": {
+    "defaultMessage": "Available"
+  },
   "PhrX8g": {
     "defaultMessage": "This access no longer exists."
+  },
+  "PjfUlM": {
+    "defaultMessage": "Your provider’s help may call it the JMAP address."
   },
   "PpCC39": {
     "defaultMessage": "The server doesn’t offer a secure connection on this port, so OwnBridge won’t send your password to it."
   },
   "Py189G": {
     "defaultMessage": "Security"
+  },
+  "Q67plj": {
+    "defaultMessage": "Out-of-office reply"
   },
   "QOxktD": {
     "defaultMessage": "Servers"
@@ -675,6 +699,9 @@
   "SFZojz": {
     "defaultMessage": "{count, plural, one {# program or key} other {# programs or keys}}"
   },
+  "SMAAKp": {
+    "defaultMessage": "This way to reach the mail isn’t known."
+  },
   "SMsel7": {
     "defaultMessage": "A message needs a sender and at least one recipient."
   },
@@ -714,9 +741,6 @@
   "TBbRgq": {
     "defaultMessage": "No settings were found for {domain}. Enter them from your provider’s help pages."
   },
-  "TTToFW": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}: this must be filled in."
-  },
   "TU6sP4": {
     "defaultMessage": "“{subject}” goes to {recipients} from {from}."
   },
@@ -732,6 +756,9 @@
   },
   "Tpy00S": {
     "defaultMessage": "People"
+  },
+  "TqbU5v": {
+    "defaultMessage": "Besides mail, as the last connection test found it. AI programs can use what is available, within the rights of their space."
   },
   "U5vKbh": {
     "defaultMessage": "Show names"
@@ -787,6 +814,9 @@
   },
   "WMaiZv": {
     "defaultMessage": "Add the address to your AI program, or create an access key for it."
+  },
+  "WOq8aC": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}: the certificate’s fingerprint must have 64 hexadecimal characters."
   },
   "WUV28A": {
     "defaultMessage": "Saving…"
@@ -857,6 +887,9 @@
   "ZZR3z6": {
     "defaultMessage": "No spaces yet"
   },
+  "Zatspy": {
+    "defaultMessage": "Modern mail access"
+  },
   "ZdZRYQ": {
     "defaultMessage": "“{pattern}” is neither an e-mail address nor a domain like @example.com."
   },
@@ -892,6 +925,9 @@
   },
   "a+DStx": {
     "defaultMessage": "Rights at this address"
+  },
+  "a/7k79": {
+    "defaultMessage": "Same as the incoming mail server"
   },
   "a2lrix": {
     "defaultMessage": "The current password is wrong."
@@ -961,9 +997,6 @@
     "defaultMessage": "None",
     "description": "Calendars or contacts: no access"
   },
-  "c+BS+e": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}: the port must be between 1 and 65535."
-  },
   "c5Tq/F": {
     "defaultMessage": "Puts every sent message into the sent folder."
   },
@@ -975,6 +1008,9 @@
   },
   "cNpLCx": {
     "defaultMessage": "Give the key a name, like the program that uses it."
+  },
+  "cPhKTw": {
+    "defaultMessage": "Not available"
   },
   "cUDOpb": {
     "defaultMessage": "The two passwords don't match."
@@ -1000,6 +1036,9 @@
   },
   "dBccUG": {
     "defaultMessage": "Enter a whole number up to {max, number}, or leave it empty for no limit."
+  },
+  "dIDq6Q": {
+    "defaultMessage": "Use the modern mail access"
   },
   "dLoaxU": {
     "defaultMessage": "This right for calendars or contacts isn’t known."
@@ -1043,6 +1082,9 @@
   },
   "eTHN72": {
     "defaultMessage": "{count, plural, one {# connected program} other {# connected programs}} will also be able to use this account once you save."
+  },
+  "em/kk7": {
+    "defaultMessage": "Address of the modern mail access"
   },
   "ep9nOL": {
     "defaultMessage": "Remove from space"
@@ -1120,9 +1162,6 @@
   "hhn4HI": {
     "defaultMessage": "Looking up the settings…"
   },
-  "hpUZ9G": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}: at most {max} characters, without line breaks."
-  },
   "htvX+Z": {
     "defaultMessage": "Deny"
   },
@@ -1177,6 +1216,9 @@
   },
   "jVW1sD": {
     "defaultMessage": "Its own address for AI programs"
+  },
+  "jkD5O3": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}: this kind of security isn’t known."
   },
   "jm7pLi": {
     "defaultMessage": "Please sign in."
@@ -1277,6 +1319,9 @@
   "mStaIi": {
     "defaultMessage": "Address for AI programs"
   },
+  "mXDNyf": {
+    "defaultMessage": "Optional. Some providers offer a newer way to reach mail besides the servers above; OwnBridge then reads, organises and sends through it."
+  },
   "moB7q3": {
     "defaultMessage": "{address} isn’t an address of {mailbox}. Nothing was sent."
   },
@@ -1304,11 +1349,17 @@
   "nWN7Bc": {
     "defaultMessage": "Each space has its own address for AI programs and decides what they may do with its accounts."
   },
+  "ncG2qD": {
+    "defaultMessage": "Enter an address that starts with https://."
+  },
   "nmpevl": {
     "defaultMessage": "Discard"
   },
   "nrDToC": {
     "defaultMessage": "The server for receiving mail, often imap.… in your provider’s help."
+  },
+  "nv0YYU": {
+    "defaultMessage": "Turning the out-of-office reply on needs the right to send mail to anyone, because it answers every sender, also outside the organisation. This program may only turn it off; the person can connect it again with more rights."
   },
   "ny3jA8": {
     "defaultMessage": "Connected programs and access keys at most"
@@ -1327,6 +1378,9 @@
   },
   "oM3yjO": {
     "defaultMessage": "Open navigation"
+  },
+  "ohafUY": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}: at most {max} characters, without line breaks."
   },
   "opwSEd": {
     "defaultMessage": "{area}, {count}",
@@ -1359,6 +1413,9 @@
   "q7cD40": {
     "defaultMessage": "No accounts are in this space yet. Programs connected to it can’t do anything until you add one."
   },
+  "qD5F5Y": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}: the address must start with https://."
+  },
   "qDMFbz": {
     "defaultMessage": "Your password was changed. Sign in with the new one."
   },
@@ -1373,6 +1430,9 @@
   },
   "qVRqKK": {
     "defaultMessage": "After 90 days"
+  },
+  "qdAGBY": {
+    "defaultMessage": "Test the connection to find out what the mail server offers besides mail."
   },
   "qj1uhz": {
     "defaultMessage": "Disconnect"
@@ -1391,6 +1451,9 @@
   },
   "rsSUP3": {
     "defaultMessage": "Port"
+  },
+  "rw36zg": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}: this must be filled in."
   },
   "s2eld+": {
     "defaultMessage": "Only read"
@@ -1412,6 +1475,9 @@
   },
   "sJOQwf": {
     "defaultMessage": "Your provider’s help may call it the CardDAV address."
+  },
+  "sKNygA": {
+    "defaultMessage": "Shared mailboxes"
   },
   "sdGZkU": {
     "defaultMessage": "Connecting programs by signing in isn’t available yet."
@@ -1452,9 +1518,6 @@
   "uROha2": {
     "defaultMessage": "Enter the password again."
   },
-  "uXiso4": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}: the address must start with https://."
-  },
   "upyPc+": {
     "defaultMessage": "No limits"
   },
@@ -1479,6 +1542,9 @@
   "v7s25K": {
     "defaultMessage": "Please sign in to continue."
   },
+  "v8mA9h": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}: the port must be between 1 and 65535."
+  },
   "vBc85H": {
     "defaultMessage": "This can’t be undone."
   },
@@ -1493,6 +1559,9 @@
   },
   "vk5GIs": {
     "defaultMessage": "{name} was added."
+  },
+  "vo2aS9": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}}: “{host}” isn’t a server name."
   },
   "w0YwlA": {
     "defaultMessage": "The server shows another certificate than the one you trusted. If you didn’t expect this, don’t trust it."
@@ -1539,9 +1608,6 @@
   "xEeFRN": {
     "defaultMessage": "Changed a space"
   },
-  "xWVfRb": {
-    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} domain {Domain} other {{field}}}: this kind of security isn’t known."
-  },
   "xXbJso": {
     "defaultMessage": "Sign out"
   },
@@ -1585,6 +1651,9 @@
     "defaultMessage": "OwnBridge",
     "description": "The product name"
   },
+  "yK9xPE": {
+    "defaultMessage": "Optional. Mail goes through the incoming and outgoing mail servers."
+  },
   "yZ34uK": {
     "defaultMessage": "This message also has a formatted version, which is sent along. Only its plain text is shown here."
   },
@@ -1599,6 +1668,9 @@
   },
   "ynCJUA": {
     "defaultMessage": "Fingerprint"
+  },
+  "yt2efR": {
+    "defaultMessage": "{field, select, name {Name} client_name {Program name} display_name {Sender name} sent_folder {Sent folder} drafts_folder {Drafts folder} trash_folder {Trash folder} imap {Incoming mail server} smtp {Outgoing mail server} calendar_url {Calendar address} contacts_url {Contacts address} dav {Calendars and contacts} jmap {Modern mail access} jmap_url {Address of the modern mail access} sieve {Server of the out-of-office reply} domain {Domain} other {{field}}} changed: enter the password again."
   },
   "yxguVq": {
     "defaultMessage": "Discard changes"

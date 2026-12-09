@@ -40,7 +40,8 @@ import {
   StatusBadge,
   TypeToConfirmDialog,
 } from '../../shared/ui/index.ts'
-import { formOf, toInput, validate, type AccountForm, type FormErrors } from './accountForm.ts'
+import { formOf, SIEVE_PORT, toInput, validate, type AccountForm, type FormErrors } from './accountForm.ts'
+import { CapabilitiesList } from './CapabilitiesList.tsx'
 import { ServerFields } from './ServerFields.tsx'
 import { TestResultsList } from './TestResultsList.tsx'
 import { accountProblem, accountState } from './words.ts'
@@ -99,6 +100,8 @@ function AccountView({ account, back }: { account: Account; back: React.ReactNod
     smtp: `${account.smtp.host}:${account.smtp.port}`,
     caldav: account.dav.calendar_url,
     carddav: account.dav.contacts_url,
+    jmap: account.jmap?.url ?? '',
+    sieve: `${account.sieve?.host || account.imap.host}:${account.sieve?.port || SIEVE_PORT}`,
   }
 
   return (
@@ -126,9 +129,19 @@ function AccountView({ account, back }: { account: Account; back: React.ReactNod
       ) : null}
       {results ? (
         <Section title={t({ defaultMessage: 'Connection test' })}>
-          <TestResultsList results={results} hosts={hosts} pins={{}} onTrust={trustCertificate} />
+          <TestResultsList results={results} hosts={hosts} pins={{}} protocol={account.protocol} onTrust={trustCertificate} />
         </Section>
       ) : null}
+      <Section
+        title={t({ defaultMessage: 'What the mail server offers' })}
+        description={
+          account.checked_at
+            ? t({ defaultMessage: 'Besides mail, as the last connection test found it. AI programs can use what is available, within the rights of their space.' })
+            : t({ defaultMessage: 'Test the connection to find out what the mail server offers besides mail.' })
+        }
+      >
+        <CapabilitiesList capabilities={results?.capabilities ?? account.capabilities} />
+      </Section>
       <SettingsSection account={account} />
       <IdentitiesSection account={account} />
       <SentCopySection account={account} />
@@ -197,7 +210,7 @@ function SettingsSection({ account }: { account: Account }) {
     void _pins
     try {
       await save.mutateAsync(input)
-      setForm({ ...form, password: '', smtpPassword: '', davPassword: '' })
+      setForm({ ...form, password: '', smtpPassword: '', davPassword: '', jmapPassword: '' })
       setVersion((v) => v + 1)
       toast.success(t({ defaultMessage: 'Saved. Test the connection to check the new settings.' }))
     } catch (caught) {
@@ -222,7 +235,7 @@ function SettingsSection({ account }: { account: Account }) {
           <Input value={form.display_name} autoComplete="off" onValueChange={(display_name) => setForm({ ...form, display_name })} />
         </Field>
         <StoredPassword key={version} value={form.password} onValueChange={(password) => setForm({ ...form, password })} />
-        <ServerFields form={form} errors={errors} onChange={setForm} stored={{ smtp: account.has.smtp, dav: account.has.dav }} />
+        <ServerFields form={form} errors={errors} onChange={setForm} stored={{ smtp: account.has.smtp, dav: account.has.dav, jmap: account.has.jmap }} />
         {failure ? (
           <p className="form-error" role="alert">
             {failure}

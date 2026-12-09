@@ -13,16 +13,35 @@ export type Identity = { address: string; display_name: string }
 
 export type SentCopy = 'auto' | 'on' | 'off'
 
+// How OwnBridge reaches the account's mail: over the incoming and outgoing mail servers ("imap"), or over the
+// provider's modern mail access ("jmap", a session address).
+export type Protocol = 'imap' | 'jmap'
+
+// What the account's servers offered at the last connection test.
+export type Capabilities = {
+  out_of_office: boolean
+  quota: boolean
+  shared: boolean
+  sender_identities: boolean
+  cross_folder_sort: boolean
+}
+
 export type Account = {
   id: string
   name: string
   address: string
   display_name: string
+  // Older servers don't send it: "imap".
+  protocol?: Protocol
   imap: AccountServer
   smtp: AccountServer
   dav: { calendar_url: string; contacts_url: string; user: string; pinned: boolean; pin: string }
-  // Which passwords are stored (SMTP and DAV fall back to the incoming mail server's).
-  has: { imap: boolean; smtp: boolean; dav: boolean }
+  // The modern mail access ("" = none).
+  jmap?: { url: string; pinned: boolean; pin: string }
+  // The server of the out-of-office reply: "" and 0 mean the incoming mail server's name and its usual port.
+  sieve?: { host: string; port: number; pinned: boolean; pin: string }
+  // Which passwords are stored (the others fall back to the incoming mail server's).
+  has: { imap: boolean; smtp: boolean; dav: boolean; jmap?: boolean }
   sent_copy: SentCopy
   // Folders chosen by hand ("" = found by OwnBridge).
   sent_folder: string
@@ -33,16 +52,18 @@ export type Account = {
   checked_at: Time | null
   // The result of the last connection test: "" when it worked.
   check_code: string
+  // What the servers offered at the last connection test (older servers don't send it).
+  capabilities?: Capabilities
   // The account's own space (kind "account"): its id, slug and address for AI programs.
   space_id: string
   space_slug: string
   space_url: string
 }
 
-export type Passwords = { imap?: string; smtp?: string; dav?: string }
+export type Passwords = { imap?: string; smtp?: string; dav?: string; jmap?: string }
 
 // SHA-256 fingerprints of certificates the person trusts ("" = normal verification).
-export type Pins = { imap: string; smtp: string; dav: string }
+export type Pins = { imap: string; smtp: string; dav: string; jmap: string; sieve: string }
 
 // What the account forms send: POST /api/accounts, PATCH /api/accounts/{id} and POST /api/accounts/test.
 export type AccountInput = {
@@ -52,6 +73,9 @@ export type AccountInput = {
   imap: { host: string; port: number; tls: Security; user: string }
   smtp: { host: string; port: number; tls: Security; user: string }
   dav: { calendar_url: string; contacts_url: string; user: string }
+  protocol?: Protocol
+  jmap?: { url: string }
+  sieve?: { host: string; port: number }
   // Only the certificates trusted (or trusted anew) in this form; the others stay as they are.
   pins: Partial<Pins>
   passwords: Passwords
@@ -68,6 +92,8 @@ export type Detected = {
   smtp: Server
   caldav_url: string
   carddav_url: string
+  // The modern mail access the provider announces; "" (or missing) when none.
+  jmap_url?: string
   // Where the settings came from (a built-in provider, DNS, the provider's autoconfig); "" when none were found.
   source: string
 }
@@ -83,9 +109,19 @@ export type TestResult = {
   folders?: number
 }
 
-export type TestPart = 'imap' | 'smtp' | 'caldav' | 'carddav'
+export type TestPart = 'imap' | 'smtp' | 'caldav' | 'carddav' | 'jmap' | 'sieve'
 
-export type TestResults = { imap: TestResult; smtp: TestResult; caldav?: TestResult; carddav?: TestResult }
+export type TestResults = {
+  imap: TestResult
+  smtp: TestResult
+  caldav?: TestResult
+  carddav?: TestResult
+  // The modern mail access, when the account has one.
+  jmap?: TestResult
+  // The server of the out-of-office reply, when it was tried; optional: failing means there is no out-of-office reply.
+  sieve?: TestResult
+  capabilities?: Capabilities
+}
 
 export type SendPolicy = 'allowlist' | 'anyone'
 

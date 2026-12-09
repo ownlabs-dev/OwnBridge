@@ -17,6 +17,9 @@ func TestPurposesFrozen(t *testing.T) {
 	if got := AccountPurpose("a1", KindSMTP); got != "ownbridge account secret\x00a1\x00smtp" {
 		t.Fatalf("account purpose changed: %q", got)
 	}
+	if got := AccountPurpose("a1", KindJMAP); got != "ownbridge account secret\x00a1\x00jmap" {
+		t.Fatalf("account purpose (jmap) changed: %q", got)
+	}
 	if got := PendingPurpose("p1"); got != "ownbridge pending send\x00p1" {
 		t.Fatalf("pending purpose changed: %q", got)
 	}

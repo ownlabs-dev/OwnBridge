@@ -45,7 +45,7 @@ func TestAccountSettingsAndChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if set != (AccountSettings{Address: "ann@work.example", DisplayName: "Ann", SentCopy: SentCopyOff, SentFolder: "Gesendet",
+	if set != (AccountSettings{Address: "ann@work.example", DisplayName: "Ann", Protocol: ProtocolIMAP, SentCopy: SentCopyOff, SentFolder: "Gesendet",
 		CalendarURL: "https://dav.example.com/cal/"}) {
 		t.Fatalf("%+v", set)
 	}

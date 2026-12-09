@@ -1,4 +1,4 @@
-package mail
+package imapdriver
 
 import (
 	"context"
@@ -8,33 +8,9 @@ import (
 
 	goimap "github.com/emersion/go-imap/v2"
 
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mail/mailid"
 )
-
-// Result tells what a change did with each id.
-type Result struct {
-	// Done are the ids changed; for copies and moves Moved maps them to
-	// their new ids (where the server tells them, COPYUID).
-	Done     []string
-	Moved    map[string]string
-	NotFound []string
-	// Flags are the flags afterwards (SetFlags), by id.
-	Flags map[string][]string
-	// Warning says what could not be done fully ("" when everything was).
-	Warning string
-}
-
-func newResult() Result { return Result{Done: []string{}, NotFound: []string{}} }
-
-func (r *Result) warn(w string) {
-	if w == "" || strings.Contains(r.Warning, w) {
-		return
-	}
-	if r.Warning != "" {
-		r.Warning += "; "
-	}
-	r.Warning += w
-}
 
 // warnNoExpunge: without UIDPLUS a server can only remove all messages
 // marked deleted in a folder at once, including those other mail programs
@@ -51,18 +27,18 @@ type group struct {
 
 // groups sorts ids into folders. Ids of another account or of folders that
 // are gone are not found.
-func (x *session) groups(ctx context.Context, ids []string, res *Result) ([]*group, error) {
+func (x *session) groups(ctx context.Context, ids []string, res *mail.Result) ([]*group, error) {
 	if len(ids) == 0 {
 		return nil, invalid("give at least one message id")
 	}
-	if len(ids) > MaxIDs {
-		return nil, invalid("at most %d message ids per call", MaxIDs)
+	if len(ids) > mail.MaxIDs {
+		return nil, invalid("at most %d message ids per call", mail.MaxIDs)
 	}
 	parsed := make([]mailid.ID, len(ids))
 	for i, s := range ids {
 		id, err := mailid.Parse(s)
 		if err != nil {
-			return nil, &InvalidError{Msg: err.Error()}
+			return nil, &mail.InvalidError{Msg: err.Error()}
 		}
 		parsed[i] = id
 	}
@@ -74,7 +50,7 @@ func (x *session) groups(ctx context.Context, ids []string, res *Result) ([]*gro
 	byKey := map[string]*group{}
 	for i, id := range parsed {
 		f, ok := fl.byServer(id.Folder)
-		if id.Account != x.a.accountAddr() || !ok || f.noSelect {
+		if id.Account != x.a.Addr() || !ok || f.noSelect {
 			res.NotFound = append(res.NotFound, ids[i])
 			continue
 		}
@@ -95,7 +71,7 @@ func (x *session) groups(ctx context.Context, ids []string, res *Result) ([]*gro
 
 // settle records the uids of g that a change reached as done and the rest
 // as not found.
-func (g *group) settle(res *Result, reached []uint32) {
+func (g *group) settle(res *mail.Result, reached []uint32) {
 	for _, u := range g.uids {
 		if slices.Contains(reached, u) {
 			res.Done = append(res.Done, g.ids[u])
@@ -109,7 +85,7 @@ func (g *group) settle(res *Result, reached []uint32) {
 // there (none when its UIDVALIDITY changed).
 func (x *session) openGroup(g *group) ([]uint32, error) {
 	uv, err := x.open(g.f.server)
-	if err == ErrNotFound {
+	if err == mail.ErrNotFound {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
@@ -120,31 +96,7 @@ func (x *session) openGroup(g *group) ([]uint32, error) {
 	return x.searchUIDs(&goimap.SearchCriteria{UID: []goimap.UIDSet{uidSet(g.uids)}})
 }
 
-// FlagChange changes flags; nil leaves a flag as it is.
-type FlagChange struct {
-	Read           *bool
-	Flagged        *bool
-	Answered       *bool
-	AddKeywords    []string
-	RemoveKeywords []string
-}
-
-// validKeyword: letters, digits and $_-. only, at most 100 bytes (what
-// every server takes as an atom), not a system flag.
-func validKeyword(k string) bool {
-	if k == "" || len(k) > 100 {
-		return false
-	}
-	for i := 0; i < len(k); i++ {
-		c := k[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("$_-.", c) >= 0) {
-			return false
-		}
-	}
-	return true
-}
-
-func (fc FlagChange) split() (add, remove []goimap.Flag, err error) {
+func splitFlags(fc mail.FlagChange) (add, remove []goimap.Flag, err error) {
 	set := func(on *bool, flag goimap.Flag) {
 		if on == nil {
 			return
@@ -166,7 +118,7 @@ func (fc FlagChange) split() (add, remove []goimap.Flag, err error) {
 			if strings.HasPrefix(k, `\`) {
 				return nil, nil, invalid("keywords cannot start with a backslash; use read, flagged and answered for those")
 			}
-			if !validKeyword(k) {
+			if !mail.ValidKeyword(k) {
 				return nil, nil, invalid("a keyword is not valid: use letters, digits and $_-. only")
 			}
 			*list.to = append(*list.to, goimap.Flag(k))
@@ -182,12 +134,12 @@ func (fc FlagChange) split() (add, remove []goimap.Flag, err error) {
 }
 
 // SetFlags changes flags of messages.
-func (s *Service) SetFlags(ctx context.Context, a *Account, ids []string, fc FlagChange) (Result, error) {
-	add, remove, err := fc.split()
+func (s *Service) SetFlags(ctx context.Context, a *mail.Account, ids []string, fc mail.FlagChange) (mail.Result, error) {
+	add, remove, err := splitFlags(fc)
 	if err != nil {
-		return Result{}, err
+		return mail.Result{}, err
 	}
-	res := newResult()
+	res := mail.NewResult()
 	res.Flags = map[string][]string{}
 	err = s.with(ctx, a, func(x *session) error {
 		gs, err := x.groups(ctx, ids, &res)
@@ -232,7 +184,7 @@ func (s *Service) SetFlags(ctx context.Context, a *Account, ids []string, fc Fla
 		return nil
 	})
 	if err != nil {
-		return Result{}, err
+		return mail.Result{}, err
 	}
 	return res, nil
 }
@@ -241,17 +193,17 @@ func (s *Service) SetFlags(ctx context.Context, a *Account, ids []string, fc Fla
 // With the MOVE extension a move is one command; otherwise it is COPY,
 // then \Deleted and UID EXPUNGE of exactly these messages (UIDPLUS).
 // Without UIDPLUS they stay marked deleted (Result.Warning says so).
-func (s *Service) Move(ctx context.Context, a *Account, ids []string, folder string) (Result, error) {
+func (s *Service) Move(ctx context.Context, a *mail.Account, ids []string, folder string) (mail.Result, error) {
 	return s.copyOrMove(ctx, a, ids, folder, true)
 }
 
 // Copy copies messages, see Move.
-func (s *Service) Copy(ctx context.Context, a *Account, ids []string, folder string) (Result, error) {
+func (s *Service) Copy(ctx context.Context, a *mail.Account, ids []string, folder string) (mail.Result, error) {
 	return s.copyOrMove(ctx, a, ids, folder, false)
 }
 
-func (s *Service) copyOrMove(ctx context.Context, a *Account, ids []string, folder string, move bool) (Result, error) {
-	res := newResult()
+func (s *Service) copyOrMove(ctx context.Context, a *mail.Account, ids []string, folder string, move bool) (mail.Result, error) {
+	res := mail.NewResult()
 	res.Moved = map[string]string{}
 	err := s.with(ctx, a, func(x *session) error {
 		fl, err := x.list(ctx)
@@ -282,13 +234,13 @@ func (s *Service) copyOrMove(ctx context.Context, a *Account, ids []string, fold
 		return nil
 	})
 	if err != nil {
-		return Result{}, err
+		return mail.Result{}, err
 	}
 	return res, nil
 }
 
 // transfer copies or moves the messages of g to dst.
-func (x *session) transfer(g *group, dst folderInfo, move bool, res *Result) error {
+func (x *session) transfer(g *group, dst folderInfo, move bool, res *mail.Result) error {
 	existing, err := x.openGroup(g)
 	if err != nil {
 		return err
@@ -330,7 +282,7 @@ func (x *session) transfer(g *group, dst folderInfo, move bool, res *Result) err
 		if ok1 && ok2 && len(src) == len(dest) {
 			for i, u := range src {
 				if id := g.ids[uint32(u)]; id != "" && dest[i] != 0 {
-					res.Moved[id] = mailid.Format(mailid.ID{Account: x.a.accountAddr(), Folder: dst.server, UIDValidity: data.UIDValidity, UID: uint32(dest[i])})
+					res.Moved[id] = mailid.Format(mailid.ID{Account: x.a.Addr(), Folder: dst.server, UIDValidity: data.UIDValidity, UID: uint32(dest[i])})
 				}
 			}
 		}
@@ -342,7 +294,7 @@ func (x *session) transfer(g *group, dst folderInfo, move bool, res *Result) err
 // \Deleted, then UID EXPUNGE of exactly them. Without UIDPLUS they stay
 // marked (a plain EXPUNGE would also remove messages other programs only
 // marked) and res gets a warning.
-func (x *session) expunge(uids []uint32, res *Result) error {
+func (x *session) expunge(uids []uint32, res *mail.Result) error {
 	set := uidSet(uids)
 	x.conn.AllowControl()
 	if err := x.c.Store(set, &goimap.StoreFlags{Op: goimap.StoreFlagsAdd, Silent: true, Flags: []goimap.Flag{goimap.FlagDeleted}}, nil).Close(); err != nil {
@@ -350,7 +302,7 @@ func (x *session) expunge(uids []uint32, res *Result) error {
 	}
 	if !x.conn.Caps().Has(goimap.CapUIDPlus) {
 		if res != nil {
-			res.warn(warnNoExpunge)
+			res.Warn(warnNoExpunge)
 		}
 		return nil
 	}
@@ -363,8 +315,8 @@ func (x *session) expunge(uids []uint32, res *Result) error {
 
 // Delete moves messages to the account's trash folder, or removes them
 // for good when permanent is set or they are in the trash already.
-func (s *Service) Delete(ctx context.Context, a *Account, ids []string, permanent bool) (Result, error) {
-	res := newResult()
+func (s *Service) Delete(ctx context.Context, a *mail.Account, ids []string, permanent bool) (mail.Result, error) {
+	res := mail.NewResult()
 	res.Moved = map[string]string{}
 	err := s.with(ctx, a, func(x *session) error {
 		fl, err := x.list(ctx)
@@ -375,14 +327,14 @@ func (s *Service) Delete(ctx context.Context, a *Account, ids []string, permanen
 		if err != nil {
 			return err
 		}
-		trash, hasTrash := fl.role(RoleTrash)
+		trash, hasTrash := fl.role(mail.RoleTrash)
 		for _, g := range gs {
-			if !permanent && g.f.role != RoleTrash && !hasTrash {
+			if !permanent && g.f.role != mail.RoleTrash && !hasTrash {
 				return invalid("the account has no trash folder; delete permanently instead")
 			}
 		}
 		for _, g := range gs {
-			if !permanent && g.f.role != RoleTrash && g.f.server != trash.server {
+			if !permanent && g.f.role != mail.RoleTrash && g.f.server != trash.server {
 				if err := x.transfer(g, trash, true, &res); err != nil {
 					return err
 				}
@@ -402,7 +354,7 @@ func (s *Service) Delete(ctx context.Context, a *Account, ids []string, permanen
 		return nil
 	})
 	if err != nil {
-		return Result{}, err
+		return mail.Result{}, err
 	}
 	return res, nil
 }

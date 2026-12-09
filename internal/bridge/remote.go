@@ -1,14 +1,16 @@
 // Package bridge wires the packages that talk to remote servers
-// (internal/remote, internal/autodetect, internal/mail, internal/calendar,
-// internal/contacts) to internal/control, which knows nothing about them:
+// (internal/remote, internal/autodetect, internal/mail and its drivers,
+// internal/calendar, internal/contacts) to internal/control, which knows
+// nothing about them:
 //
 //   - Remote is control.Remote: the connection test of the web interface
 //     and looking up an address's settings.
 //   - Sender is control.Sender: sending a message a person approved in the
 //     queue.
 //   - Accounts builds the accounts of the mail, calendar and contacts
-//     packages from an account a control.Access allowed; passwords are
-//     opened only when a connection is made.
+//     packages from an account a control.Access allowed, the mail account
+//     behind the driver of its protocol; passwords are opened only when a
+//     connection is made.
 package bridge
 
 import (
@@ -17,12 +19,29 @@ import (
 
 	"github.com/ownlabs-dev/ownbridge/internal/autodetect"
 	"github.com/ownlabs-dev/ownbridge/internal/control"
+	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/netguard"
 	"github.com/ownlabs-dev/ownbridge/internal/remote"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/dav"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/imap"
 	"github.com/ownlabs-dev/ownbridge/internal/remote/smtp"
 )
+
+// JMAPTester tests a JMAP server for the connection test: fetch the
+// session at sessionURL, sign in with c (Endpoint.Username, Password,
+// Pin; Host, Port and TLS are empty) and report what the account offers.
+// Folders of the result may be the number of mailboxes. Every connection
+// goes through guard; the result's Detail is cleaned (remote.Clean).
+type JMAPTester func(ctx context.Context, guard netguard.Policy, sessionURL string, c remote.Creds) (remote.TestResult, mail.Capabilities)
+
+// SieveTester tests a ManageSieve server for the connection test: sign in
+// with c (STARTTLS) and tell whether the vacation extension is there, so
+// the out-of-office reply can be used.
+type SieveTester func(ctx context.Context, guard netguard.Policy, c remote.Creds) (res remote.TestResult, vacation bool)
+
+// JMAPDiscoverer finds the JMAP session address of an e-mail address's
+// domain (/.well-known/jmap); "" with a nil error when there is none.
+type JMAPDiscoverer func(ctx context.Context, guard netguard.Policy, address string) (sessionURL string, err error)
 
 // Remote tests connections and looks up settings through internal/remote
 // and internal/autodetect. Every connection goes through Guard.
@@ -33,15 +52,32 @@ type Remote struct {
 	Detector interface {
 		Detect(ctx context.Context, address string) (autodetect.Result, error)
 	}
+	// JMAP tests JMAP servers; nil reports JMAP as not available.
+	JMAP JMAPTester
+	// Sieve tests out-of-office servers (ManageSieve); nil skips them, so
+	// no account gets an out-of-office reply.
+	Sieve SieveTester
+	// DiscoverJMAP looks for a JMAP server when settings are looked up;
+	// nil looks for none.
+	DiscoverJMAP JMAPDiscoverer
 }
 
 var _ control.Remote = (*Remote)(nil)
 
-// TestAccount tests IMAP, SMTP and, when the account has them, CalDAV and
-// CardDAV at the same time. Failures are in the report; the error is
-// always nil.
+// errJMAPMissing is the result of a JMAP test without a JMAPTester.
+var errJMAPMissing = remote.Fail(remote.CodeProtocol, "connecting over JMAP is not available in this version of OwnBridge")
+
+// TestAccount tests IMAP, SMTP and, when the account has them, CalDAV,
+// CardDAV, JMAP and the out-of-office server at the same time, and finds
+// the capabilities: for IMAP accounts quota and shared mailboxes from the
+// IMAP server and the out-of-office reply from ManageSieve, for JMAP
+// accounts all of them from the JMAP server. Failures are in the report;
+// the error is always nil.
 func (r *Remote) TestAccount(ctx context.Context, t control.AccountTest) (control.TestReport, error) {
 	var rep control.TestReport
+	var imapFeat imap.Features
+	var jmapCaps mail.Capabilities
+	vacation := false
 	var wg sync.WaitGroup
 	run := func(fn func()) {
 		wg.Add(1)
@@ -52,6 +88,9 @@ func (r *Remote) TestAccount(ctx context.Context, t control.AccountTest) (contro
 	}
 	run(func() {
 		rep.IMAP = testResult(imap.Test(ctx, imap.Dialer{Guard: r.Guard}, creds(t.IMAP)), true)
+		if rep.IMAP.OK {
+			imapFeat = r.imapFeatures(ctx, creds(t.IMAP))
+		}
 	})
 	run(func() {
 		rep.SMTP = testResult(smtp.Test(ctx, r.Guard, creds(t.SMTP)), false)
@@ -70,12 +109,62 @@ func (r *Remote) TestAccount(ctx context.Context, t control.AccountTest) (contro
 			})
 		}
 	}
+	if j := t.JMAP; j != nil {
+		run(func() {
+			var res remote.TestResult
+			if r.JMAP == nil {
+				res = remote.Result(errJMAPMissing)
+			} else {
+				res, jmapCaps = r.JMAP(ctx, r.Guard, j.URL, creds(*j))
+			}
+			tr := testResult(res, true)
+			rep.JMAP = &tr
+		})
+	}
+	if r.Sieve != nil && t.Protocol != control.ProtocolJMAP && t.Sieve.Host != "" {
+		run(func() {
+			res, ok := r.Sieve(ctx, r.Guard, creds(t.Sieve))
+			tr := testResult(res, false)
+			rep.Sieve = &tr
+			vacation = res.OK && ok
+		})
+	}
 	wg.Wait()
+	if t.Protocol == control.ProtocolJMAP {
+		if rep.JMAP != nil && rep.JMAP.OK {
+			rep.Capabilities = controlCaps(jmapCaps)
+		}
+	} else {
+		rep.Capabilities = control.Capabilities{OutOfOffice: vacation, Quota: imapFeat.Quota, Shared: imapFeat.ACL && imapFeat.Namespace}
+	}
 	return rep, nil
 }
 
-// Autodetect looks up the settings of an address.
+// imapFeatures signs in to the IMAP server again and reads the extensions
+// it announces (none when that fails: the test itself reported why).
+func (r *Remote) imapFeatures(ctx context.Context, c remote.Creds) imap.Features {
+	conn, err := imap.Dialer{Guard: r.Guard}.Connect(ctx, c)
+	if err != nil {
+		return imap.Features{}
+	}
+	defer conn.Close()
+	return imap.Caps(conn)
+}
+
+// Autodetect looks up the settings of an address, and its JMAP server
+// when DiscoverJMAP is set (a failure there only means none is reported).
 func (r *Remote) Autodetect(ctx context.Context, address string) (control.Detected, error) {
+	var jmapURL string
+	var wg sync.WaitGroup
+	if r.DiscoverJMAP != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if u, err := r.DiscoverJMAP(ctx, r.Guard, address); err == nil {
+				jmapURL = u
+			}
+		}()
+	}
 	var res autodetect.Result
 	var err error
 	if r.Detector != nil {
@@ -83,6 +172,7 @@ func (r *Remote) Autodetect(ctx context.Context, address string) (control.Detect
 	} else {
 		res, err = autodetect.Detector{Guard: r.Guard}.Detect(ctx, address)
 	}
+	wg.Wait()
 	if err != nil {
 		return control.Detected{}, err
 	}
@@ -91,11 +181,13 @@ func (r *Remote) Autodetect(ctx context.Context, address string) (control.Detect
 		SMTP:       control.ServerSettings{Host: res.SMTP.Host, Port: res.SMTP.Port, TLS: res.SMTP.TLS},
 		CalDAVURL:  res.CalDAVURL,
 		CardDAVURL: res.CardDAVURL,
+		JMAPURL:    jmapURL,
 		Source:     res.Source,
 	}, nil
 }
 
-// creds turns control's credentials into remote's.
+// creds turns control's credentials into remote's (a JMAP URL is passed
+// on its own).
 func creds(c control.Creds) remote.Creds {
 	return remote.Creds{Endpoint: remote.Endpoint{Host: c.Host, Port: c.Port, TLS: c.TLS, Username: c.Username}, Password: c.Password, Pin: c.Pin}
 }

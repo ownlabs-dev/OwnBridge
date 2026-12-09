@@ -3,14 +3,14 @@ import { Input } from '@ui-sdk/react/input'
 import type { Security } from '../../shared/bridge/index.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { PasswordField, SelectChoice, SwitchChoice } from '../../shared/ui/index.ts'
-import { withSecurity, type AccountForm, type FormErrors, type ServerForm } from './accountForm.ts'
+import { SIEVE_PORT, withSecurity, type AccountForm, type FormErrors, type ServerForm } from './accountForm.ts'
 
 type Props = {
   form: AccountForm
   errors: FormErrors
   onChange: (form: AccountForm) => void
   // On the account's page: passwords are stored already and kept unless a new one is typed.
-  stored?: { smtp: boolean; dav: boolean }
+  stored?: { smtp: boolean; dav: boolean; jmap?: boolean }
 }
 
 function securityOptions() {
@@ -101,6 +101,55 @@ export function ServerFields({ form, errors, onChange, stored }: Props) {
           }
           onValueChange={(smtpPassword) => onChange({ ...form, smtpPassword })}
         />
+      </fieldset>
+      <fieldset>
+        <legend>{t({ defaultMessage: 'Modern mail access' })}</legend>
+        <SwitchChoice
+          label={t({ defaultMessage: 'Use the modern mail access' })}
+          description={t({ defaultMessage: 'Optional. Some providers offer a newer way to reach mail besides the servers above; OwnBridge then reads, organises and sends through it.' })}
+          checked={form.protocol === 'jmap'}
+          onCheckedChange={(on) => onChange({ ...form, protocol: on ? 'jmap' : 'imap' })}
+        />
+        {form.protocol === 'jmap' ? (
+          <>
+            <Field name="jmap-url" invalid={errors.jmapUrl ? true : undefined}>
+              <FieldLabel>{t({ defaultMessage: 'Address of the modern mail access' })}</FieldLabel>
+              <Input value={form.jmapUrl} type="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="https://" onValueChange={(jmapUrl) => onChange({ ...form, jmapUrl })} />
+              <FieldDescription>{t({ defaultMessage: 'Your provider’s help may call it the JMAP address.' })}</FieldDescription>
+              {errors.jmapUrl ? <FieldError match>{t({ defaultMessage: 'Enter an address that starts with https://.' })}</FieldError> : null}
+            </Field>
+            <PasswordField
+              name="jmap-password"
+              label={t({ defaultMessage: 'Password for the modern mail access' })}
+              autoComplete="new-password"
+              value={form.jmapPassword}
+              description={
+                stored?.jmap
+                  ? t({ defaultMessage: 'A separate password is set. Leave this empty to keep it.' })
+                  : t({ defaultMessage: 'Leave this empty to use the same password as for receiving.' })
+              }
+              onValueChange={(jmapPassword) => onChange({ ...form, jmapPassword })}
+            />
+          </>
+        ) : null}
+      </fieldset>
+      <fieldset>
+        <legend>{t({ defaultMessage: 'Out-of-office reply' })}</legend>
+        <p className="muted">
+          {t({ defaultMessage: 'OwnBridge looks for the server of the out-of-office reply on the incoming mail server. Enter it only if your provider names another one; their help may call it ManageSieve.' })}
+        </p>
+        <div className="field-row">
+          <Field name="sieve-host" invalid={errors.sieveHost ? true : undefined}>
+            <FieldLabel>{t({ defaultMessage: 'Server name' })}</FieldLabel>
+            <Input value={form.sieveHost} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={form.imap.host || t({ defaultMessage: 'Same as the incoming mail server' })} onValueChange={(sieveHost) => onChange({ ...form, sieveHost })} />
+            {errors.sieveHost ? <FieldError match>{t({ defaultMessage: 'Enter a server name like mail.example.com.' })}</FieldError> : null}
+          </Field>
+          <Field name="sieve-port" invalid={errors.sievePort ? true : undefined}>
+            <FieldLabel>{t({ defaultMessage: 'Port' })}</FieldLabel>
+            <Input value={form.sievePort} inputMode="numeric" autoComplete="off" placeholder={String(SIEVE_PORT)} onValueChange={(sievePort) => onChange({ ...form, sievePort })} />
+            {errors.sievePort ? <FieldError match>{t({ defaultMessage: 'Enter a number between 1 and 65535.' })}</FieldError> : null}
+          </Field>
+        </div>
       </fieldset>
       <fieldset>
         <legend>{t({ defaultMessage: 'Calendars and contacts' })}</legend>
