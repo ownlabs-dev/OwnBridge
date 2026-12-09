@@ -27,7 +27,7 @@
   "no_dav": "this account has no calendars or contacts",
   "no_such_endpoint": "no such API endpoint",
   "oauth_request_not_found": "this request has expired or was answered already; start connecting again in the program",
-  "oauth_unavailable": "connecting programs with OAuth is not available yet",
+  "oauth_unavailable": "connecting programs by signing in is not available on this server",
   "other_site": "requests from other web sites are not allowed",
   "own_role": "you cannot change your own role; ask another administrator",
   "password_for_new_server": "{field} changed: enter the password again",
