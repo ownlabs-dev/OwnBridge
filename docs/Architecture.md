@@ -55,6 +55,7 @@ internal/msgtext/       reading messages: header with a size cap, text parts, HT
 internal/compose/       building drafts, replies and forwards (from OwnMail's client/compose.go)
 internal/mail/          the mail Backend interface, Capabilities and shared types (OwnMail's mail/client counterpart, no MCP)
 internal/mail/imapdriver/ the IMAP/SMTP driver (mail.Driver); message ids are mailid ids
+internal/mail/jmapdriver/ the JMAP driver (mail.Driver) on internal/remote/jmap; message ids <address>/j/<email id>
 internal/calendar/      calendar operations over CalDAV
 internal/contacts/      contact operations over CardDAV
 internal/bridge/        wires remote, autodetect, mail, calendar and contacts to control (Remote, Sender, Accounts)

@@ -89,7 +89,9 @@ connect the programs again.
   look like `<account address>/<base64url folder name>/<uidvalidity>/<uid>`;
   after a folder is renamed or the server changes its UIDVALIDITY, old ids
   answer "not found" instead of naming another message. Accounts reached
-  over JMAP will have ids like `<account address>/j/<email id>`.
+  over JMAP have ids like `<account address>/j/<email id>`; they stay the
+  same when a message moves or its folder is renamed
+  ([Accounts over JMAP](#accounts-over-jmap)).
 - What an account offers besides mail depends on its servers, as the
   connection test in OwnBridge found it: the out-of-office reply
   (ManageSieve with the vacation extension, or JMAP), its storage (quota)
@@ -135,7 +137,7 @@ the structured content carries the same answer unfenced.
 
 | Tool | Right | Input → Output |
 |------|-------|----------------|
-| `list_mailboxes` | read | (none) → `{mailboxes:[{address, display_name?, own, shared, rights[], send_as[], send_on_behalf[], quota?}]}`; `quota` is `{used_bytes, limit_bytes?, used_messages?, limit_messages?}` where the server tells it; an account whose server lists shared and other people's mailboxes is followed by them (`shared`, `rights` at most the account's `read`/`write`, empty `send_as`); their folders are reached through the account's folders |
+| `list_mailboxes` | read | (none) → `{mailboxes:[{address, display_name?, own, shared, rights[], send_as[], send_on_behalf[], quota?}]}`; `quota` is `{used_bytes, limit_bytes?, used_messages?, limit_messages?}` where the server tells it; an account whose server lists shared and other people's mailboxes is followed by them (`shared`, `rights` at most the account's `read`/`write`, empty `send_as`); their folders are among the account's folders in `list_folders`, `search_messages` and the other tools, under the server's names (e.g. `shared/bob@example.com/Projects`, `Public/team`) |
 | `list_folders` | read | `mailbox?` → `{mailbox, folders:[{id, name, role?, total, unread}]}`; `role` is `inbox`, `sent`, `drafts`, `trash`, `junk` or `archive` |
 | `search_messages` | read | `mailbox?`, `folder?` (omit: all folders), `from?`, `to?` (To or Cc), `subject?`, `text?` (each at most 1000 characters), `since?`, `before?` (YYYY-MM-DD, arrival day), `unread?`, `flagged?`, `has_attachment?`, `limit?` (≤50, default 50), `cursor?` → `{messages:[summary], next_cursor?, stopped?}`, newest first |
 | `get_message` | read | `id`, `mark_read?` (default: leave it unread) → `summary` plus `reply_to[]`, `bcc[]`, `message_id?`, `in_reply_to[]`, `references[]`, `text` (fenced, at most 200 KB), `text_cut?`, `from_html?`, `attachments:[{index, filename?, content_type, size, inline?}]` |
@@ -174,7 +176,11 @@ the structured content carries the same answer unfenced.
 - `oooOut` is `{enabled, on, subject?, text?, start?, end?, zone?, days?,
   hand_written?}`: `on` is enabled and within its days today;
   `hand_written` means the reply is part of filters written in a mail
-  program, which OwnBridge never replaces.
+  program, which OwnBridge never replaces. Over ManageSieve OwnBridge
+  keeps the reply in a script of its own named `ownbridge`; it is used
+  only while no other script is active, and turning the reply off
+  deactivates it. The reply goes to senders writing to the account's
+  address or one of its sender addresses.
 - `search_messages` reads at most 256 MB of mail and runs at most 10
   seconds per call; then it answers with `stopped: true` and a
   `next_cursor` to go on with (same other arguments).
@@ -217,6 +223,47 @@ A program without `organise` in the account sends without changing
 anything else: a sent draft is kept and the original of a reply or forward
 is not marked, each with a `warning`.
 
+### Accounts over JMAP
+
+An account whose mail goes through JMAP ("modern mail access" in the web
+interface, [Usage.md](Usage.md#modern-mail-access-jmap)) has the same tools
+with the same inputs and outputs. Messages are read from their raw form,
+so text, attachments and their numbering are the same as over IMAP. What
+is different:
+
+- **Ids** are `<account address>/j/<email id>`. JMAP keeps a message's id
+  when it moves or its folder is renamed, so `move_messages` and
+  `delete_messages` (to the trash) map every id to itself in `new_ids`,
+  and an id stays valid after `rename_folder`.
+- **Folders** are the server's mailboxes, with `/` between levels; the
+  inbox is always `INBOX`. A mailbox whose name contains `/` is not shown.
+  `create_folder` and `rename_folder` create missing levels above the
+  name. A server that renames a folder but does not move it to another
+  level (OwnMail at the time of writing) gets an error saying where the
+  folder is now. A folder with folders inside cannot be deleted.
+- **Search** without `folder` is one search over all folders, newest
+  arrival first (over IMAP it goes folder by folder). The server does the
+  work, so `stopped` never appears; `next_cursor` goes on after the last
+  message of the page even when new mail arrived meanwhile. The snippet is
+  made from the server's preview.
+- **Copies** are new messages with ids of their own: the message is stored
+  again in the target folder from its raw form, with its flags and arrival
+  time, as an IMAP copy is.
+- **Sending** stores the message in the drafts folder and asks the server
+  to send it with the checked envelope; once sent, the server moves it to
+  the Sent folder, and that is the copy `sent_copy_id` names. The account's
+  setting for the sent copy only matters when it is `off` (the copy is
+  removed after sending). The sender must be an address the server allows
+  for the account (its identities); when the server has none yet, OwnBridge
+  creates one for the sender address.
+- **Out-of-office reply**: JMAP's vacation response. The first and last
+  day are kept as whole days in UTC, so a `zone` given is not kept and
+  comes back empty. The server decides how often the same sender gets the
+  reply: `days` other than 7 is refused and `days` is not shown.
+- **Shared mailboxes** are the further accounts of the JMAP session; they
+  are listed in `list_mailboxes`, but their folders are not reached
+  through the account in this version.
+
 ### Compatibility with OwnMail
 
 OwnBridge keeps the tool names, JSON field names and meanings of OwnMail's
@@ -235,7 +282,7 @@ differences:
 | `sentOut` | `message_id`, `sent_copy_id?`, `warning?` | the same, plus `pending` and `confirm_hint` when the message waits for a person; `message_id` is then empty |
 | `set_flags`, `move_messages`, `copy_messages`, `delete_messages` | `{done, not_found, new_ids?, flags?}` | the same, plus `warning?` |
 | `move_messages`, `copy_messages` | between mailboxes of one server | only within the messages' own account |
-| Sending | through OwnMail's own submission | through the account's SMTP server, with OwnBridge's sent copy (above) |
+| Sending | through OwnMail's own submission | through the account's SMTP server, with OwnBridge's sent copy (above), or for JMAP accounts through the JMAP server, which keeps the copy ([Accounts over JMAP](#accounts-over-jmap)) |
 
 Every addition is an optional field; nothing was renamed or removed. The
 out-of-office tools are missing where an account's server has no

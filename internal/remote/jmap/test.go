@@ -16,6 +16,9 @@ type Features struct {
 	VacationResponse bool   `json:"vacation_response"`
 	Quota            bool   `json:"quota"`
 	Sieve            bool   `json:"sieve"`
+	// SharedMail: the session has further accounts with mail besides the
+	// primary one (shared or other people's mailboxes).
+	SharedMail bool `json:"shared_mail"`
 }
 
 // Test signs in, reads the session and counts the mailboxes of the
@@ -65,6 +68,11 @@ func Check(ctx context.Context, guard netguard.Policy, creds Creds) (remote.Test
 		VacationResponse: has(CapVacationResponse),
 		Quota:            s.Has(CapQuota),
 		Sieve:            has(CapSieve),
+	}
+	for id, a := range s.Accounts {
+		if _, ok := a.AccountCapabilities[CapMail]; ok && id != acct {
+			f.SharedMail = true
+		}
 	}
 	if !f.Mail {
 		return remote.TestResult{Code: remote.CodeNotFound, Detail: "the server offers no mail for this account", Cert: c.Cert()}, f

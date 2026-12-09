@@ -3,7 +3,7 @@ type: Subsystem
 title: Remote layer
 description: netguard, remote, imap, smtp, dav and autodetect - how OwnBridge reaches mail, calendar and contact servers safely.
 tags: [remote, imap, smtp, caldav, carddav, netguard, tls]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T23:30:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -42,6 +42,18 @@ only after the person confirmed it. See
   `Pool.Forget` closes an account's idle connections and makes the ones in
   use close when they come back; `internal/bridge` calls it when control
   reports a changed or deleted account.
+  With NAMESPACE and ACL it lists other users' and public folders with
+  MYRIGHTS (`SharedMailboxes`), and reads QUOTA of the INBOX root
+  (`Quota`); the IMAP mail driver adds those folders after the account's
+  own when the account has the `shared` capability.
+* `remote/sieve`: a ManageSieve client (RFC 5804; STARTTLS or implicit
+  TLS, pinning, byte budget) and OwnBridge's out-of-office script
+  (`ownbridge`, its settings on one comment line, counted as OwnBridge's
+  only while it is exactly what they generate). Any other active script
+  is "hand written" and never replaced. `internal/bridge` (`TestSieve`,
+  `ManageSieve`) connects it to the connection test and to the IMAP
+  driver; it signs in with the IMAP user and password, at the IMAP host
+  and port 4190 unless the account names another server.
 * `remote/smtp` (go-smtp): submission over 465 (TLS) or 587 (STARTTLS),
   never plaintext; connection test signs in without sending.
 * `remote/dav` (go-webdav caldav/carddav): discovery, size limits on

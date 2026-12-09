@@ -176,6 +176,10 @@ func (r *Remote) Autodetect(ctx context.Context, address string) (control.Detect
 	if err != nil {
 		return control.Detected{}, err
 	}
+	if jmapURL == "" && r.DiscoverJMAP != nil {
+		// A custom domain of a known provider (found by its MX hosts).
+		jmapURL = res.JMAPURL
+	}
 	return control.Detected{
 		IMAP:       control.ServerSettings{Host: res.IMAP.Host, Port: res.IMAP.Port, TLS: res.IMAP.TLS},
 		SMTP:       control.ServerSettings{Host: res.SMTP.Host, Port: res.SMTP.Port, TLS: res.SMTP.TLS},

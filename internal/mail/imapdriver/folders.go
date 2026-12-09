@@ -87,6 +87,11 @@ func (x *session) list(ctx context.Context) (*folderList, error) {
 		}
 		return strings.Compare(a.name, b.name)
 	})
+	if x.a.Caps.Shared {
+		if err := x.addShared(ctx, fl); err != nil {
+			return nil, err
+		}
+	}
 	for role, override := range map[string]string{mail.RoleSent: x.a.SentFolder, mail.RoleDrafts: x.a.DraftsFolder, mail.RoleTrash: x.a.TrashFolder} {
 		if override == "" {
 			continue
@@ -109,6 +114,30 @@ func (x *session) list(ctx context.Context) (*folderList, error) {
 	}
 	x.folders = fl
 	return fl, nil
+}
+
+// addShared appends the folders of shared and other people's mailboxes
+// the account may read (imap.SharedMailboxes, as list_mailboxes shows
+// them) after its own, under their server names with "/" between levels
+// ("shared/bob@example.com/Projects"), without roles: list_mailboxes says
+// their folders are among the account's.
+func (x *session) addShared(ctx context.Context, fl *folderList) error {
+	list, err := imap.SharedMailboxes(ctx, x.conn)
+	if err != nil {
+		return x.remoteFail(err)
+	}
+	for _, mb := range list.Mailboxes {
+		for _, f := range mb.Folders {
+			if !validServerName(f.Server) || fl.index(f.Server) >= 0 {
+				continue
+			}
+			if f.Rights.Known && !f.Rights.CanRead() {
+				continue
+			}
+			fl.all = append(fl.all, folderInfo{server: f.Server, name: programName(f.Server, f.Delim)})
+		}
+	}
+	return nil
 }
 
 // validServerName: a folder name from the server that fits in ids and

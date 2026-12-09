@@ -3,7 +3,7 @@ type: Subsystem
 title: MCP endpoints
 description: internal/mcpd serves one MCP endpoint per space plus /mcp, authenticates, applies limits, offers only allowed tools and fences content.
 tags: [mcp, tools, limits, ownmail-compatibility]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T19:50:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T23:30:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -29,7 +29,11 @@ and its accounts.[^architecture]
 * **Mail tools** keep OwnMail's mailbox MCP names, JSON field names and
   meanings; additions are optional fields only.[^ownmail-tools] The
   differences, listed in `docs/MCP.md` ("Compatibility with OwnMail"):
-  * no `get_out_of_office`/`set_out_of_office` (would need ManageSieve);
+  * `get_out_of_office`/`set_out_of_office` only for accounts whose
+    server has an out-of-office reply (ManageSieve with vacation, or
+    JMAP), as the connection test found it; turning it on needs send to
+    anyone without confirm, off needs organise
+    (`control.Access.MayOutOfOffice`);
   * `sentOut` gains `pending` and `confirm_hint` (empty `message_id`)
     when the message waits for a person;
   * the results of `set_flags`, `move_messages`, `copy_messages`,
@@ -37,6 +41,9 @@ and its accounts.[^architecture]
   * `list_mailboxes`: rights `read`, `write`, `send-inside`,
     `send-outside`; `own` is the space's default account; `shared` false
     and `send_on_behalf` empty; `send_as` the account's identities;
+    added `quota`, and after an account the shared and other people's
+    mailboxes its server lists (their folders are among the account's
+    folders under the server's names, e.g. `shared/bob@example.com/x`);
   * moving and copying only within an account.
 * **Calendar and contact tools** are defined in `docs/Architecture.md`:
   all-day events take and return `end` as the last day, included; a day

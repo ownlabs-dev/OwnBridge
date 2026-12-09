@@ -10,3 +10,4 @@
 * [Dynamic OAuth resources in sesam](sesam-dynamic-oauth-resources.md) - Every space is its own OAuth protected resource, so sesam's oauthserver had to accept resources computed per request instead of one fixed audience.
 * [Several users on one server](multi-user.md) - One installation serves several people with strictly separated data; the first user is admin, admins invite others and can set per-user limits.
 * [No third-party lookup of mail settings](no-third-party-autoconfig-lookup.md) - Autodetect uses a built-in provider list, the domain's DNS SRV records and autoconfig.<domain>, never a third party's database such as Mozilla's ISPDB.
+* [Own JMAP client on encoding/json](own-jmap-client.md) - internal/remote/jmap is a small client on the standard library instead of a JMAP library, so OwnBridge's checks sit between every request and its answer.

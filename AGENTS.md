@@ -46,11 +46,13 @@ internal/remote/        shared types for remote endpoints (Endpoint, Creds, TLS 
 internal/remote/imap/   IMAP connections: connect, pool per account, capabilities, folder roles, connection test
 internal/remote/smtp/   SMTP submission: implicit TLS (465) or STARTTLS (587), never plaintext; connection test
 internal/remote/dav/    CalDAV/CardDAV clients (go-webdav) with netguard transport and size limits; discovery
-internal/autodetect/    settings for an address: built-in provider list, DNS SRV (RFC 6186), autoconfig.<domain>
+internal/remote/jmap/   JMAP client (RFC 8620/8621/9425) on encoding/json with the guarded transport; connection test
+internal/autodetect/    settings for an address: built-in provider list, DNS SRV (RFC 6186), autoconfig.<domain>, JMAP discovery
 internal/msgtext/       reading messages: header with a size cap, text parts, HTML to text (from OwnMail)
 internal/compose/       building drafts, replies and forwards (from OwnMail)
 internal/mail/          the mail Backend interface (one per driver and account), Capabilities, shared types (no MCP)
 internal/mail/imapdriver/ the IMAP/SMTP mail driver
+internal/mail/jmapdriver/ the JMAP mail driver (ids <address>/j/<email id>)
 internal/calendar/      calendar operations over CalDAV
 internal/contacts/      contact operations over CardDAV
 internal/bridge/        wires remote, autodetect, mail, calendar and contacts to control (Remote, Sender, Accounts)

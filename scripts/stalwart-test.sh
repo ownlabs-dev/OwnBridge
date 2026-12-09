@@ -2,6 +2,8 @@
 # A throwaway Stalwart mail server in Docker for the JMAP tests
 # (internal/remote/jmap, build tag e2e): domain example.test with the
 # users alice and bob, a disk quota for alice and an API key of alice.
+# Besides JMAP (443) it publishes IMAP (993) and submission (465), for
+# OwnBridge's connection test (internal/e2e).
 #
 #   eval "$(scripts/stalwart-test.sh start)"
 #   go test -tags e2e -count=1 -run TestE2E -v ./internal/remote/jmap/
@@ -51,7 +53,7 @@ start() {
 		-e STALWART_HOSTNAME="$HOSTNAME_" \
 		--tmpfs /etc/stalwart:uid=2000,gid=2000,mode=0700 \
 		--tmpfs /var/lib/stalwart:uid=2000,gid=2000,mode=0700 \
-		-p 127.0.0.1::443 \
+		-p 127.0.0.1::443 -p 127.0.0.1::993 -p 127.0.0.1::465 \
 		--entrypoint /bin/sh "$IMAGE" -c \
 		'printf %s "{\"@type\":\"RocksDb\",\"path\":\"/var/lib/stalwart/data\"}" > /etc/stalwart/config.json && exec /usr/local/bin/stalwart --config /etc/stalwart/config.json' \
 		>/dev/null
@@ -59,6 +61,9 @@ start() {
 
 	local port url
 	port=$(docker port "$NAME" 443/tcp | head -n 1 | sed 's/.*://')
+	local imaps subs
+	imaps=$(docker port "$NAME" 993/tcp | head -n 1 | sed 's/.*://')
+	subs=$(docker port "$NAME" 465/tcp | head -n 1 | sed 's/.*://')
 	url="https://127.0.0.1:$port"
 	local ok=
 	for _ in $(seq 1 120); do
@@ -102,6 +107,8 @@ export JMAP_E2E_BOB_USER=bob@$DOMAIN
 export JMAP_E2E_BOB_PASS=$bob_pw
 export JMAP_E2E_ALICE_TOKEN=$token
 export JMAP_E2E_EXPECT_QUOTA=1
+export JMAP_E2E_IMAPS=127.0.0.1:$imaps
+export JMAP_E2E_SUBMISSIONS=127.0.0.1:$subs
 EOF
 }
 

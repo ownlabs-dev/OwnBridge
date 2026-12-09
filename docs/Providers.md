@@ -67,6 +67,15 @@ it does not open the provider's web settings.
   to mail, calendars and contacts as you need them.
 - Fastmail saves sent mail itself only for its own apps; OwnBridge's
   automatic setting puts a copy into Sent (**unverified**).
+- **JMAP** (modern mail access, [Usage.md](Usage.md#modern-mail-access-jmap)):
+  OwnBridge fills in `https://api.fastmail.com/jmap/session` and uses it
+  for the mail. Fastmail's JMAP takes only an **API token** (Settings →
+  Privacy & Security → API tokens), not the app password: enter the token
+  as the password for the modern mail access. OwnBridge sends it as a
+  Bearer token for `api.fastmail.com` and for tokens starting with
+  `fmu1-`. Give the token access to mail, and to the vacation response
+  for the out-of-office reply (**unverified** against Fastmail itself; the
+  JMAP part is tested against Stalwart and OwnMail).
 
 ## Posteo
 
@@ -144,6 +153,16 @@ it does not open the provider's web settings.
   `-allow-private-hosts` ([Reference.md](Reference.md#flags-of-ownbridge-serve)).
 - **Dovecot** user names are often the full address, sometimes only the
   local part, depending on its configuration.
+- **JMAP**: when your domain answers at `https://<domain>/.well-known/jmap`,
+  OwnBridge finds it and uses it for the mail
+  ([Usage.md](Usage.md#modern-mail-access-jmap)); otherwise enter the
+  session address under *Modern mail access*. **Stalwart** serves it at
+  `https://<server name>/jmap/session` (also through
+  `/.well-known/jmap`) and signs in with the account's address and
+  password; out-of-office reply and storage come along. **OwnMail** serves
+  JMAP at its web address (`https://<mail server name>/jmap/session`); a
+  folder cannot be moved to another level there yet. Both are tested with
+  OwnBridge (`scripts/e2e.sh`, [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **OwnMail**: an app password of the mailbox works for IMAP, SMTP and
   DAV. If you run OwnMail, its own MCP endpoint (`/mcp`) may be all you
   need; OwnBridge is for bringing several accounts together or accounts

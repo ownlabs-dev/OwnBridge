@@ -38,7 +38,8 @@ password on their own page. A lost password is reset on the server with
 An **account** is one connection to a mail account you already have:
 
 - **Mail**: IMAP for reading and organising, SMTP for sending. Both are
-  required.
+  required. Where the provider offers JMAP, the mail goes through it
+  instead ([Modern mail access](#modern-mail-access-jmap)).
 - **Calendars and contacts** (optional): the CalDAV and CardDAV addresses
   of the same provider.
 - A **primary address** (the account's name in tools: the `mailbox` field)
@@ -56,7 +57,8 @@ An **account** is one connection to a mail account you already have:
    instead of your normal one, especially when two-factor sign-in is on;
    [Providers.md](Providers.md) says which.
 3. **Check the connection.** OwnBridge signs in to IMAP and SMTP (and
-   CalDAV/CardDAV, if set) and shows the result of each: fine, wrong
+   CalDAV/CardDAV, if set, and the server of the out-of-office reply) and
+   shows the result of each: fine, wrong
    password, server not reachable, and so on, with the server's own words
    where they help. Nothing is stored before this step works.
 4. If a server uses a certificate that is not issued by a known authority
@@ -86,6 +88,32 @@ password. Trusting a new certificate of the same server, and changing
 other settings, keeps the stored passwords. After any change, programs use
 the new settings with their next call.
 
+### Modern mail access (JMAP)
+
+Some providers offer a newer way for mail programs to reach the mail
+besides IMAP and SMTP: **JMAP** (Fastmail, Stalwart, OwnMail and others).
+When the address lookup finds it (the provider is in OwnBridge's list, or
+the domain answers at `https://<domain>/.well-known/jmap`), the account
+uses it: OwnBridge then reads, organises and sends through JMAP, and the
+connection check also signs in there. You can switch it on or off under
+**Change server settings → Modern mail access** and enter its address
+(the "session" address, e.g. `https://api.fastmail.com/jmap/session`)
+yourself. IMAP and SMTP stay part of the account and are checked as well.
+
+- It signs in with the incoming mail user name and password unless you
+  enter a separate **password for the modern mail access**.
+- **Fastmail** takes only an **API token** there, not an app password:
+  create one in Fastmail under Settings → Privacy & Security → API tokens
+  (with access to mail and, for the out-of-office reply, to the vacation
+  response) and enter it as the password for the modern mail access.
+  OwnBridge sends it as a token ([Providers.md](Providers.md#fastmail)).
+- What the server offers besides mail (out-of-office reply, storage,
+  shared mailboxes) comes from the JMAP server itself; no ManageSieve is
+  needed.
+- The tools are the same; how JMAP accounts differ in detail (message ids,
+  one search across all folders, the sent copy) is in
+  [MCP.md](MCP.md#accounts-over-jmap).
+
 ### More settings
 
 - **Keep a copy of sent mail**: whether OwnBridge puts a copy of what
@@ -100,6 +128,35 @@ the new settings with their next call.
   here.
 - **Check again**: the account's page shows when the connection was last
   checked and whether it worked.
+- **Server of the out-of-office reply**: OwnBridge looks for it on the
+  incoming mail server (port 4190). Enter it only if your provider names
+  another one; their help may call it ManageSieve.
+
+### Out-of-office reply, shared mailboxes and storage
+
+Some mail servers offer more than mail. The connection check finds out
+what, and the account's page lists it under **What the mail server
+offers**; check the connection again after your provider adds something.
+
+- **Out-of-office reply**: when the server lets mail programs manage their
+  filters (ManageSieve, e.g. mailbox.org, Dovecot, Stalwart, OwnMail) and
+  supports automatic replies, programs can read the reply
+  (`get_out_of_office`) and turn it on or off (`set_out_of_office`), with a
+  subject, a text, a first and last day and how often the same sender gets
+  it. The server sends the reply itself, also when OwnBridge is not
+  running. It signs in with the incoming mail password; a self-signed
+  certificate is confirmed in the connection check like the others.
+  OwnBridge keeps the reply in a filter of its own. If you wrote filters in
+  your mail program (or its web mail), OwnBridge shows that and never
+  replaces them: change the reply there instead.
+- **Shared mailboxes**: mailboxes other people share with the account, and
+  public ones, are listed after the account in `list_mailboxes` with what
+  the server allows there (read, or read and write). Their folders appear
+  among the account's folders (e.g. `shared/bob@example.com/Projects`), so
+  programs search and read them like the account's own, within the
+  account's rights in the space.
+- **Storage**: how much of the mailbox is used and allowed, in
+  `list_mailboxes`.
 
 Deleting an account removes it from every space, deletes its own space,
 its stored passwords and the messages of it that wait for confirmation.
@@ -142,6 +199,11 @@ rights in different spaces: read only in "All accounts", sending in
 
 A program only gets the tools it may use in at least one account of its
 space, and every call checks the rights of the account it touches.
+
+The **out-of-office reply** (where the server has one) can be read with
+read and turned off with organise. Turning it **on** also needs send with
+the policy *to anyone* and without confirm: the reply answers every sender
+without asking you.
 
 ### Who a program may send to
 

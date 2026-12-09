@@ -24,6 +24,7 @@ import (
 	"github.com/ownlabs-dev/ownbridge/internal/control"
 	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mail/imapdriver"
+	"github.com/ownlabs-dev/ownbridge/internal/mail/jmapdriver"
 	"github.com/ownlabs-dev/ownbridge/internal/mcpd"
 	"github.com/ownlabs-dev/ownbridge/internal/netguard"
 	"github.com/ownlabs-dev/ownbridge/internal/oauth"
@@ -141,6 +142,8 @@ func runServe(args []string, stderr io.Writer) error {
 	pool := imap.NewPool(imap.Dialer{Guard: guard})
 	defer pool.Close()
 	imapDriver := &imapdriver.Service{Pool: pool, SMTPGuard: guard}
+	// JMAP accounts: one signed-in client per account, kept in memory.
+	jmapDriver := &jmapdriver.Service{Guard: guard}
 
 	// OAuth for MCP programs needs the public address (issuer and the
 	// spaces' addresses); its plugin runs on control's sesam instance.
@@ -161,9 +164,13 @@ func runServe(args []string, stderr io.Writer) error {
 	// The mail drivers by protocol; an account whose protocol has none
 	// answers that its server does not offer the tools.
 	accounts := &bridge.Accounts{Control: svc, Guard: guard, Pool: pool,
-		Drivers: map[string]mail.Driver{mail.ProtocolIMAP: imapDriver}}
+		Drivers: map[string]mail.Driver{mail.ProtocolIMAP: imapDriver, mail.ProtocolJMAP: jmapDriver}}
+	// The out-of-office reply of IMAP accounts: ManageSieve, tested with
+	// the account and used when the test found the vacation extension.
+	accounts.Vacation = bridge.ManageSieve
 	svc.OnAccountChanged(accounts.Forget)
-	svc.SetRemote(&bridge.Remote{Guard: guard})
+	svc.OnAccountChanged(jmapDriver.Forget)
+	svc.SetRemote(&bridge.Remote{Guard: guard, Sieve: bridge.TestSieve, JMAP: bridge.TestJMAP, DiscoverJMAP: bridge.DiscoverJMAP})
 	svc.SetSender(&bridge.Sender{Accounts: accounts})
 	if code := svc.SetupCode(); code != "" {
 		// The only way to the first user: whoever can read this log runs
