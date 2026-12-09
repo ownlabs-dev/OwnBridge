@@ -69,6 +69,7 @@ type Service struct {
 	remote      Remote
 	sender      Sender
 	oauthRevoke func(ctx context.Context, grantID string)
+	accountHook []func(accountID string)
 }
 
 // New sets up the service on cfg.Store: sesam's sign-in on the same
@@ -122,6 +123,27 @@ func (s *Service) OnOAuthAccessDeleted(fn func(ctx context.Context, grantID stri
 	s.mu.Lock()
 	s.oauthRevoke = fn
 	s.mu.Unlock()
+}
+
+// OnAccountChanged adds fn to what is called after an account was
+// changed or deleted (also with its user), once the change is stored.
+// internal/bridge drops pooled connections and cached addresses with it,
+// so the next call uses the new settings. fn must not block.
+func (s *Service) OnAccountChanged(fn func(accountID string)) {
+	s.mu.Lock()
+	s.accountHook = append(s.accountHook, fn)
+	s.mu.Unlock()
+}
+
+func (s *Service) accountChanged(ids ...string) {
+	s.mu.RLock()
+	hooks := s.accountHook
+	s.mu.RUnlock()
+	for _, fn := range hooks {
+		for _, id := range ids {
+			fn(id)
+		}
+	}
 }
 
 func (s *Service) getRemote() Remote {

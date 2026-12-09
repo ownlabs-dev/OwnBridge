@@ -355,3 +355,17 @@ func (s *Service) DeleteSpace(ctx context.Context, a Actor, id string) error {
 	s.record(ctx, a, "space.delete", sp.Slug, "")
 	return nil
 }
+
+// SpaceKindBySlug tells whether a space has the slug and its kind ("all",
+// "custom" or "account"), for OAuth's check of a resource address before
+// anyone signed in. It reveals no owner and nothing else of the space.
+func (s *Service) SpaceKindBySlug(ctx context.Context, slug string) (kind string, ok bool, err error) {
+	sp, err := s.store.SpaceBySlug(ctx, slug)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, storeError(err)
+	}
+	return sp.Kind, true, nil
+}

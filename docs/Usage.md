@@ -74,12 +74,24 @@ enter different ones. Passwords are never shown again: the web interface
 only says whether one is set. To change one, enter the new password and
 check the connection again.
 
+**A changed server needs the password again.** When you change the server
+name or the user name of the incoming or outgoing mail server, or the
+server of the calendar and contacts addresses, OwnBridge asks for that
+password again instead of sending the stored one to the new server. This
+way nobody who gets hold of your signed-in browser can point an account at
+a server of their own and collect the password. Changing only a port, the
+encryption or other settings keeps the stored password. After any change,
+programs use the new settings with their next call.
+
 ### More settings
 
-- **Copy in Sent**: whether OwnBridge puts a copy of sent mail into the
-  Sent folder. *Automatic* leaves it out for providers known to do it
-  themselves (otherwise you would get two copies), *on* and *off* decide it
-  for good.
+- **Keep a copy of sent mail**: whether OwnBridge puts a copy of what
+  programs send into the account's Sent folder. *Automatically* (the
+  default) leaves it out for the few providers known to keep a copy
+  themselves (Gmail and Microsoft's servers; otherwise you would get two
+  copies) and keeps one everywhere else. This is a guess from what
+  providers document: if you find two copies or none, choose *Always* or
+  *Never*.
 - **Folders**: OwnBridge finds Sent, Drafts and Trash from what the server
   says about its folders. If it picks the wrong one, choose the folder
   here.
@@ -138,8 +150,11 @@ With **send** you also choose a sending policy:
 - **To anyone.**
 
 Either way, at most **100 recipients that are not on the allowlist** can be
-reached per account in a rolling 24 hours; the program is told when the
-limit is reached.
+reached per account in a rolling 24 hours, by all programs together; the
+program is told when the limit is reached and nothing is sent. With *To
+anyone* and an empty allowlist that is every recipient. A message that
+waits for your confirmation counts when the program writes it, not when
+you send it (see [Waiting messages](#waiting-messages)).
 
 ### Confirm before sending
 
@@ -174,11 +189,55 @@ The space's page lists its accesses with when each was last used. Removing
 one cuts the program off at once. Access keys work only at their own
 space's address and at `/mcp` ([MCP.md](MCP.md#endpoints)).
 
+Each access may make 600 requests in 5 minutes, and all programs together
+1200 per account; each account runs at most 4 tool calls at the same time.
+A program over a limit is told to wait a moment
+([MCP.md](MCP.md#limits)).
+
 ## Connecting AI programs
 
-Copy the space's address from its page.
+Copy the space's address from its page (**Address for AI programs**), e.g.
+`https://bridge.example.com/mcp/work`. A program connects in one of two
+ways:
+
+- **By signing in** (OAuth): you add only the address; the program sends
+  you to OwnBridge, you sign in and allow it. This works only when
+  OwnBridge knows its public address (`-public-url`,
+  [Reference.md](Reference.md#flags-of-ownbridge-serve)); claude.ai and
+  ChatGPT also need that address to be reachable from the internet over
+  HTTPS.
+- **With an access key**: you create a key on the space's page and give it
+  to the program as the header `Authorization: Bearer obr_…`. This works
+  without a public address, but only in programs that let you set a header.
+
+### claude.ai and Claude Desktop
+
+1. In **Settings → Connectors**, choose **Add custom connector** and enter
+   the space's address.
+2. claude.ai sends you to OwnBridge. Sign in if you are not signed in yet.
+3. OwnBridge shows the program's name, where you go back to, and the space
+   with its accounts. Choose whether it may only read and whether it may
+   send, then allow it. Refusing sends you back without access.
+
+Custom connectors take no headers, so access keys do not work here.
+
+### ChatGPT
+
+Add the space's address as a connector (in ChatGPT's settings, with
+developer mode turned on where your plan requires it) and choose sign-in
+with OAuth. The rest is the same as for claude.ai: sign in at OwnBridge
+and allow the program. ChatGPT, too, connects only by signing in.
 
 ### Claude Code
+
+By signing in:
+
+```sh
+claude mcp add --transport http mail https://bridge.example.com/mcp/work
+```
+
+Then run `/mcp` inside Claude Code and choose the server to sign in in the
+browser.
 
 With an access key:
 
@@ -187,32 +246,30 @@ claude mcp add --transport http mail https://bridge.example.com/mcp/work \
   --header "Authorization: Bearer obr_…"
 ```
 
-Without `--header`, Claude Code signs in through the browser instead
-(`/mcp` inside Claude Code starts it), like claude.ai below.
-
 ### Other programs set up by hand
 
-Cursor, Claude Desktop, VS Code and most other programs take a setting like
-this:
+Cursor, VS Code and most other programs take a setting like this:
 
 ```json
 {"mcpServers": {"mail": {"type": "http", "url": "https://bridge.example.com/mcp/work",
   "headers": {"Authorization": "Bearer obr_…"}}}}
 ```
 
-### claude.ai, ChatGPT and other programs that connect by address
+Programs that can only send a fixed header to one address may use
+`https://bridge.example.com/mcp` with the key instead; the key decides the
+space.
 
-1. Add the space's address as a connector: in claude.ai under
-   **Settings → Connectors → Add custom connector**, in ChatGPT as a
-   connector in developer mode.
-2. The program sends you to OwnBridge. Sign in.
-3. OwnBridge shows the program's name, where you go back to, and the space
-   with its accounts. Choose whether it may only read and whether it may
-   send, then allow it. Refusing sends you back without access.
+### After connecting
 
-The program is then listed among the space's accesses. Its sign-in is
-valid only for this space's address: a program connected to "Work" cannot
-use "All accounts".
+A program that signed in is listed among the space's accesses with its
+name. Its sign-in is valid only for this space's address: a program
+connected to "Work" cannot use "All accounts". When you change the space's
+short name or OwnBridge's public address, connect the program again.
+
+Tools that work on calendars and contacts without naming an account (for
+example listing calendars or searching events) look at every account of the
+space that has them; mail tools without an account work on the space's
+default account.
 
 ### What programs should know
 
@@ -232,9 +289,15 @@ for.
 
 Messages from spaces with **confirm** wait in the web interface under
 waiting messages: sender, recipients, subject and the first lines, the
-space and the program that wrote it. **Send** sends it as it is (the
-allowlist and the limit are checked again), **Discard** deletes it. After
-24 hours a waiting message is deleted without being sent.
+space and the account, and until when it waits. **Send** sends it exactly
+as the program wrote it, **Discard** deletes it. After 24 hours a waiting
+message is deleted without being sent. If the mail server does not take
+it, it keeps waiting and you can try again.
+
+Who may receive it was checked when the program wrote it, and that is when
+it counted against the limit of 100 recipients not on the allowlist. It
+keeps counting for 24 hours from then, also when you discard it or it
+expires; sending it later does not count it a second time.
 
 Waiting messages are stored sealed, like passwords, and only their owner
 sees them.

@@ -3,7 +3,7 @@ type: Subsystem
 title: MCP endpoints
 description: internal/mcpd serves one MCP endpoint per space plus /mcp, authenticates, applies limits, offers only allowed tools and fences content.
 tags: [mcp, tools, limits, ownmail-compatibility]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T18:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -27,15 +27,33 @@ and its accounts.[^architecture]
 # Tools
 
 * **Mail tools** keep OwnMail's mailbox MCP names, JSON field names and
-  meanings; additions are optional fields only (`pending`,
-  `confirm_hint` in `sentOut`). `get_out_of_office`/`set_out_of_office`
-  are not offered (would need ManageSieve).[^ownmail-tools]
-* **Calendar and contact tools** are defined in `docs/Architecture.md`.
+  meanings; additions are optional fields only.[^ownmail-tools] The
+  differences, listed in `docs/MCP.md` ("Compatibility with OwnMail"):
+  * no `get_out_of_office`/`set_out_of_office` (would need ManageSieve);
+  * `sentOut` gains `pending` and `confirm_hint` (empty `message_id`)
+    when the message waits for a person;
+  * the results of `set_flags`, `move_messages`, `copy_messages`,
+    `delete_messages` gain `warning`;
+  * `list_mailboxes`: rights `read`, `write`, `send-inside`,
+    `send-outside`; `own` is the space's default account; `shared` false
+    and `send_on_behalf` empty; `send_as` the account's identities;
+  * moving and copying only within an account.
+* **Calendar and contact tools** are defined in `docs/Architecture.md`:
+  all-day events take and return `end` as the last day, included; a day
+  as `end` of `search_events` includes that day; contacts carry
+  `emails[{email,type}]`, `phones[{number,type}]` and
+  `addresses[{street,city,region,postal_code,country,type}]`;
+  `search_events` and `search_contacts` answer `stopped` when there were
+  more than `limit`. `list_calendars`, `list_address_books` and the
+  searches without `mailbox` (and without an id) work on every account of
+  the space that has calendars or contacts and allows reading them.
 * Only tools allowed in at least one account of the space are listed;
   every call is checked again in control for its account.[^docs-mcp]
 
 # Limits
 
+Every request counts against its access; a tool call also against the
+account it touches (by `mailbox` or id, else the default account).
 1000 ids per call; 50 results per page; a search reads at most 256 MB and
 runs at most 10 s, then answers `next_cursor`; 200 KB text; 10 MB
 attachment; 32 MB request body; 600 requests per access and 1200 per

@@ -52,6 +52,7 @@ internal/compose/       building drafts, replies and forwards (from OwnMail)
 internal/mail/          mail operations on accounts over IMAP/SMTP (no MCP)
 internal/calendar/      calendar operations over CalDAV
 internal/contacts/      contact operations over CardDAV
+internal/bridge/        wires remote, autodetect, mail, calendar and contacts to control (Remote, Sender, Accounts)
 internal/mcpd/          the MCP endpoints: authentication, spaces, rights, limits, tools
 internal/oauth/         OAuth for MCP programs (sesam oauthserver), consent with narrowing
 internal/api/           the web interface's HTTP API, one file per area

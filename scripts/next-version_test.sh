@@ -46,6 +46,7 @@ commit "chore: start"
 expect "" "" none
 commit "docs: readme"
 expect "" "" none
+# No tag yet: whatever would release something makes the first release 0.1.0.
 commit "fix: first fix"
 expect 0.1.0 "" patch
 commit "feat: something new"
@@ -53,6 +54,9 @@ expect 0.1.0 "" minor
 notes_has "## New"
 notes_has "- feat: something new"
 notes_has "- fix: first fix"
+commit "feat!: breaking before the first release"
+expect 0.1.0 "" major
+notes_has "## Breaking changes"
 git tag v0.1.0
 
 expect "" 0.1.0 none
@@ -69,19 +73,31 @@ commit "fix: after 0.2.0"
 # Pre-release tags are not releases.
 git tag v0.3.0-rc.1
 expect 0.2.1 0.2.0 patch
+# In 0.x a breaking change raises the minor number, not the major one.
 commit "refactor: move" "BREAKING CHANGE: the flag -x is gone"
-expect 1.0.0 0.2.0 major
+expect 0.3.0 0.2.0 major
 notes_has "## Breaking changes"
 notes_has "- refactor: move"
 commit "feat!: new format"
-expect 1.0.0 0.2.0 major
+expect 0.3.0 0.2.0 major
+git tag v0.3.0
+
+# From 1.0.0 on (made on purpose), a breaking change raises the major number.
+commit "feat: ready for 1.0"
+git tag v1.0.0
+commit "fix: after 1.0.0"
+expect 1.0.1 1.0.0 patch
+commit "feat: new after 1.0.0"
+expect 1.1.0 1.0.0 minor
+commit "feat!: break after 1.0.0"
+expect 2.0.0 1.0.0 major
+git tag v2.0.0
 
 # Merge commits are skipped; the commits they bring in count.
 git checkout -q -b side
 commit "fix: on a branch"
 git checkout -q main
-git tag v1.0.0
 git merge -q --no-ff side -m "Merge pull request #1 from someone/side"
-expect 1.0.1 1.0.0 patch
+expect 2.0.1 2.0.0 patch
 
 if [ "$fails" = 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi

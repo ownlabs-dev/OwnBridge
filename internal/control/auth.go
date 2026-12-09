@@ -676,8 +676,15 @@ func (s *Service) DeleteUser(ctx context.Context, a Actor, id string) error {
 	if err != nil {
 		return storeError(err)
 	}
+	accounts, err := s.store.AccountsOfUser(ctx, u.ID)
+	if err != nil {
+		return storeError(err)
+	}
 	if err := s.store.DeleteUser(ctx, u.ID); err != nil {
 		return storeError(err)
+	}
+	for _, acc := range accounts {
+		s.accountChanged(acc.ID)
 	}
 	for _, ac := range accesses {
 		s.revokeGrant(ctx, ac)

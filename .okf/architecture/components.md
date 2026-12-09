@@ -3,7 +3,7 @@ type: Architecture
 title: Component map
 description: One entry per package and top-level folder, with what it owns and the rule it must keep.
 tags: [architecture, packages]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T18:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -27,6 +27,7 @@ sources:
 | `internal/autodetect` | settings for an address: provider list, DNS SRV, `autoconfig.<domain>` | no third-party lookup ([decision](/decisions/no-third-party-autoconfig-lookup.md)) |
 | `internal/msgtext`, `internal/compose` | reading messages, building drafts, replies and forwards (from OwnMail) | provenance comment on copied code |
 | `internal/mail`, `internal/calendar`, `internal/contacts` | operations on accounts over the remote layer, without MCP | take already-checked access from control |
+| `internal/bridge` | wiring of the remote layer and the operation packages to control: `Remote` (connection test, autodetect), `Sender` (queued messages), `Accounts` (accounts for mail, calendar, contacts; `Forget` on account changes) | reads accounts only through control, never the store; checks no rights itself |
 | `internal/mcpd` | the MCP endpoints: authentication, space, limits, tools, fencing | only translates ([MCP endpoints](/subsystems/mcp-endpoints.md)) |
 | `internal/oauth` | OAuth for MCP programs with sesam's `oauthserver`, consent with narrowing | tokens bound to one space's address ([OAuth](/subsystems/oauth.md)) |
 | `internal/api` | the web interface's HTTP API, one file per area | only translates; errors as `{error, code, params}` |

@@ -53,6 +53,7 @@ internal/compose/       building drafts, replies and forwards (from OwnMail's cl
 internal/mail/          mail operations on accounts over IMAP/SMTP (OwnMail's mail/client counterpart, no MCP)
 internal/calendar/      calendar operations over CalDAV
 internal/contacts/      contact operations over CardDAV
+internal/bridge/        wires remote, autodetect, mail, calendar and contacts to control (Remote, Sender, Accounts)
 internal/mcpd/          the MCP endpoints: authentication, spaces, rights, limits, tools
 internal/oauth/         OAuth for MCP programs (sesam oauthserver), consent with narrowing
 internal/api/           the web interface's HTTP API, one file per area
@@ -101,7 +102,10 @@ Sending has a **send policy**: `allowlist` (only to addresses/domains in
 `anyone` (OwnMail's "send-outside"). Independently, **confirm** puts every
 message into a queue in the web interface where a person sends or discards
 it (expires after 24 hours). Recipients not on the allowlist count against a
-cap of 100 per account in a rolling 24 hours (as OwnMail).
+cap of 100 per account in a rolling 24 hours (as OwnMail). A queued message
+counts when it is queued and keeps its count when it is discarded or
+expires; sending it from the queue neither counts it again nor checks the
+policy again (it was checked when queued).
 
 Calendar: `none`, `read`, `write`. Contacts: `none`, `read`, `write`.
 
@@ -137,37 +141,58 @@ methods); `internal/mcpd` and `internal/api` only translate.
 ### Mail tools (OwnMail compatible)
 
 See OwnMail `internal/mail/mcpd/tools.go` and `send.go` for the exact
-schemas; OwnBridge keeps names, JSON field names and meanings. Additions:
-`sentOut` gains `pending` (bool) and `confirm_hint` (string) when the
-message waits for a person.
+schemas; OwnBridge keeps names, JSON field names and meanings
+(`docs/MCP.md` lists every field). Differences:
+
+- `sentOut` gains `pending` (bool) and `confirm_hint` (string) when the
+  message waits for a person; `message_id` is then empty.
+- The result of `set_flags`, `move_messages`, `copy_messages` and
+  `delete_messages` gains `warning` (string).
+- `list_mailboxes`: `rights` are `read`, `write`, `send-inside` /
+  `send-outside` (no `manage`, `send-as`, `send-on-behalf`); `own` is the
+  space's default account; `shared` is always false and `send_on_behalf`
+  empty; `send_as` is the account's address and its identities.
+- No out-of-office tools; no moving or copying between accounts.
+- After sending, the copy in Sent follows the account's `SentCopy`:
+  `auto` skips it for submission servers known to keep one themselves
+  (`internal/mail` `savesSent`: Gmail's and Microsoft's), `on`/`off`
+  decide. Without `organise` a sent draft is kept and the original is not
+  flagged (each with a `warning`).
 
 ### Calendar tools
 
 | Tool | Right | Input → Output |
 |---|---|---|
-| `list_calendars` | read | `mailbox?` → `{calendars:[{id,name,description,color,mailbox,read_only}]}` |
-| `search_events` | read | `calendar?` (id; omit: all of the space's calendars), `mailbox?`, `start`, `end` (RFC 3339 or YYYY-MM-DD, at most 366 days), `text?`, `limit?` (≤200) → `{events:[eventOut], stopped?}`; recurring events expanded within the range |
+| `list_calendars` | read | `mailbox?` (omit: every account of the space) → `{calendars:[{id,name,description,color,mailbox,read_only}]}` |
+| `search_events` | read | `calendar?` (id; omit: all of the space's calendars, or of `mailbox`), `mailbox?`, `start`, `end` (RFC 3339 or YYYY-MM-DD; a day as `end` includes that day; at most 366 days), `text?`, `limit?` (≤200, default 50) → `{events:[eventOut], stopped?}`; recurring events expanded within the range; `stopped` when more than `limit` |
 | `get_event` | read | `id` → `eventOut` with description |
-| `create_event` | write | `calendar`, `title`, `start`, `end` or `all_day`, `location?`, `description?`, `time_zone?`, `attendees?` (stored only; no invitations are sent), `recurrence?` (RRULE) → `{id, etag}` |
-| `update_event` | write | `id`, `etag` (from get_event; If-Match), changed fields → `{id, etag}` |
-| `delete_event` | write | `id`, `confirm` → `{ok}` |
+| `create_event` | write | `calendar`, `title`, `start`, `end` (all-day: the last day, included; omitted = one day), `all_day?`, `location?`, `description?`, `time_zone?` (omitted = UTC), `attendees?:[{email,name}]` (stored only; no invitations are sent), `recurrence?` (RRULE) → `{id, etag}` |
+| `update_event` | write | `id` (the series), `etag` (from get_event; If-Match), changed fields (`start` and `end` together; `attendees` replace; `recurrence: ""` removes) → `{id, etag}` |
+| `delete_event` | write | `id`, `confirm` → `{ok}` (a series as a whole) |
 
 `eventOut`: `id` (`<account>/<b64url calendar path>/<b64url object name>[#<recurrence-id>]`),
-`calendar`, `title`, `start`, `end`, `all_day`, `time_zone`, `location`,
-`description` (fenced), `organizer`, `attendees[{email,name,status}]`,
-`recurrence`, `etag`. Text written by others (titles, descriptions,
+`calendar`, `title`, `start`, `end` (RFC 3339; for all-day events days,
+`end` the last day included), `all_day`, `time_zone`, `location`,
+`description` (fenced, get_event only), `organizer`,
+`attendees[{email,name,status}]`, `recurrence`, `etag`. Text written by others (titles, descriptions,
 locations) is fenced like mail content.
 
 ### Contact tools
 
 | Tool | Right | Input → Output |
 |---|---|---|
-| `list_address_books` | read | `mailbox?` → `{address_books:[{id,name,description,mailbox,read_only}]}` |
-| `search_contacts` | read | `text?` (name, email, phone, organisation), `address_book?`, `mailbox?`, `limit?` (≤200) → `{contacts:[contactOut]}` |
+| `list_address_books` | read | `mailbox?` (omit: every account of the space) → `{address_books:[{id,name,description,mailbox,read_only}]}` |
+| `search_contacts` | read | `text?` (name, email, phone, organisation), `address_book?` (omit: all of the space, or of `mailbox`), `mailbox?`, `limit?` (≤200, default 50) → `{contacts:[contactOut], stopped?}` |
 | `get_contact` | read | `id` → `contactOut` with notes |
-| `create_contact` | write | `address_book`, `name`, `emails[]`, `phones[]`, `organization?`, `title?`, `addresses[]?`, `birthday?`, `notes?` → `{id, etag}` |
-| `update_contact` | write | `id`, `etag`, changed fields → `{id, etag}` |
+| `create_contact` | write | `address_book`, `name`, `emails[]?`, `phones[]?`, `organization?`, `title?`, `addresses[]?`, `birthday?`, `notes?` → `{id, etag}` |
+| `update_contact` | write | `id`, `etag`, changed fields (lists replace) → `{id, etag}` |
 | `delete_contact` | write | `id`, `confirm` → `{ok}` |
+
+`contactOut`: `id`, `address_book`, `name`, `emails[{email,type}]`,
+`phones[{number,type}]`, `organization`, `title`,
+`addresses[{street,city,region,postal_code,country,type}]`, `birthday`
+(`YYYY-MM-DD` or `--MM-DD`), `notes` (fenced, get_contact only), `etag`.
+Inputs use the same objects.
 
 ## Data model (`internal/store/repos.go`)
 
@@ -218,6 +243,11 @@ settingRow         ID, Value
   another row does not open.
 - Passwords are opened only to sign in to the remote server and are never
   returned by the API (it says whether one is set).
+- A stored password is never sent to another server than the one it was
+  entered for: changing the host or user name of IMAP or SMTP, or the host
+  of the DAV addresses, needs that password entered again
+  (`password_for_new_server`), so a stolen session cannot point an account
+  at its own server to collect the password.
 - Errors from remote servers go through `remote.Clean` (removes password and
   user name, cuts to 300 bytes, printable only); MCP tools return fixed
   sentences; only the connection test in the web interface shows the cleaned
@@ -234,7 +264,11 @@ settingRow         ID, Value
 - Every connection has a byte budget and idle timeout
   (`netguard.LimitConn`, from OwnMail's `transfer.limitConn`).
 - IMAP connections are pooled per account (at most 2, closed after 5
-  minutes idle), only in memory.
+  minutes idle), only in memory. Settings are read from control for every
+  call; when an account is changed or deleted (also with its user),
+  `control.Service.OnAccountChanged` tells `internal/bridge`, which drops
+  the account's pooled connections and cached DAV homes, so the next call
+  uses the new settings.
 
 ## Limits (as OwnMail where it applies)
 

@@ -534,6 +534,7 @@ func (s *Service) UpdateAccount(ctx context.Context, a Actor, id string, in Acco
 		return Account{}, storeError(err)
 	}
 	updated.CheckedAt, updated.CheckCode = old.CheckedAt, old.CheckCode
+	s.accountChanged(updated.ID)
 	s.record(ctx, a, "account.update", updated.Address, "")
 	spaces, err := s.accountSpaces(ctx, a.UserID)
 	if err != nil {
@@ -566,6 +567,7 @@ func (s *Service) DeleteAccount(ctx context.Context, a Actor, id string) error {
 	} else if err != nil {
 		return storeError(err)
 	}
+	s.accountChanged(acc.ID)
 	for _, ac := range accesses {
 		s.revokeGrant(ctx, ac)
 	}
@@ -778,4 +780,33 @@ func (s *Service) AccountDAVCreds(ctx context.Context, accountID string) (DAVCre
 		return DAVCreds{}, err
 	}
 	return s.davCreds(ub, acc)
+}
+
+// AccountSettings is what the mail, calendar and contacts packages need
+// of an account besides its rights and passwords.
+type AccountSettings struct {
+	Address, DisplayName string
+	// SentCopy is "auto", "on" or "off"; the folders are overrides ("" =
+	// detect).
+	SentCopy                              string
+	SentFolder, DraftsFolder, TrashFolder string
+	// CalendarURL and ContactsURL "" mean the account has none.
+	CalendarURL, ContactsURL string
+}
+
+// AccountSettings returns an account's connection settings (no secrets).
+// Internal like AccountCreds: it takes no Actor and checks no rights, so
+// call it only after an Access allowed the operation on accountID, or for
+// a message a person approved in the queue.
+func (s *Service) AccountSettings(ctx context.Context, accountID string) (AccountSettings, error) {
+	acc, err := s.store.Account(ctx, accountID)
+	if errors.Is(err, store.ErrNotFound) {
+		return AccountSettings{}, errAccountNotFound
+	}
+	if err != nil {
+		return AccountSettings{}, storeError(err)
+	}
+	return AccountSettings{Address: acc.Address, DisplayName: acc.DisplayName,
+		SentCopy: acc.SentCopy, SentFolder: acc.SentFolder, DraftsFolder: acc.DraftsFolder, TrashFolder: acc.TrashFolder,
+		CalendarURL: acc.DAV.CalendarURL, ContactsURL: acc.DAV.ContactsURL}, nil
 }

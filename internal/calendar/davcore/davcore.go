@@ -113,11 +113,23 @@ const (
 // Discover is dav.Discover (tests replace it).
 var Discover = dav.Discover
 
+// ResolveHome is dav.Home (tests replace it).
+var ResolveHome = dav.Home
+
 type homes struct{ calendar, contacts string }
+
+// storedKey names a stored address of an account in storedCache.
+type storedKey struct {
+	account string
+	kind    Kind
+	url     string
+}
 
 var (
 	homeMu    sync.Mutex
 	homeCache = map[string]homes{}
+	// storedCache maps stored addresses to the homes they lead to.
+	storedCache = map[storedKey]string{}
 )
 
 // ForgetHomes drops the cached homes of an account (after its settings
@@ -125,7 +137,41 @@ var (
 func ForgetHomes(accountID string) {
 	homeMu.Lock()
 	delete(homeCache, accountID)
+	for k := range storedCache {
+		if k.account == accountID {
+			delete(storedCache, k)
+		}
+	}
 	homeMu.Unlock()
+}
+
+// storedHome is the home a stored address leads to. The connection test
+// accepts a server or account address (https://host/dav/) when the
+// server names the person's home there (dav.Home); the calendar and
+// contact tools must then work in that home, not at the address itself.
+// Found once per account, kind and address, and cached in memory.
+func storedHome(ctx context.Context, a Account, da dav.Account, stored string, kind Kind) (string, error) {
+	key := storedKey{a.ID, kind, stored}
+	homeMu.Lock()
+	h, ok := storedCache[key]
+	homeMu.Unlock()
+	if ok {
+		return h, nil
+	}
+	service := "caldav"
+	if kind == Contacts {
+		service = "carddav"
+	}
+	h, err := ResolveHome(ctx, da, stored, service)
+	if err != nil {
+		return "", err
+	}
+	if a.ID != "" {
+		homeMu.Lock()
+		storedCache[key] = h
+		homeMu.Unlock()
+	}
+	return h, nil
 }
 
 // Session is an account with its opened credentials and one home.
@@ -150,7 +196,11 @@ func Open(ctx context.Context, a Account, kind Kind) (*Session, error) {
 	if kind == Contacts {
 		home = a.ContactsHome
 	}
-	if home == "" {
+	if home != "" {
+		if home, err = storedHome(ctx, a, da, home, kind); err != nil {
+			return nil, Classify(err, false, Secrets(da)...)
+		}
+	} else {
 		homeMu.Lock()
 		h, ok := homeCache[a.ID]
 		homeMu.Unlock()

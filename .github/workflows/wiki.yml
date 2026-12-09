@@ -1,7 +1,9 @@
 # Copies docs/ to the repository's GitHub wiki, so documentation is edited
 # and reviewed like code. scripts/wiki.sh turns the pages into wiki pages
 # (README.md becomes Home, links lose ".md"). The wiki must exist once
-# (create any page in the Wiki tab) before the first run.
+# (create any page in the Wiki tab) before the first run. A GitHub wiki is
+# a Git repository whose only branch is master; the pages are pushed there.
+# The run's GITHUB_TOKEN (contents: write) is enough; no other secret.
 name: Wiki
 
 on:
@@ -45,4 +47,4 @@ jobs:
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -m "Sync from ${REPO}@${SHA::7}"
-          git push
+          git push origin HEAD:master

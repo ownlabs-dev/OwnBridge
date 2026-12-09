@@ -11,7 +11,7 @@ quick start on your own computer is in
 |---------|------|
 | `ownbridge serve` | the web interface, its API and the MCP endpoints, in one process (below) |
 | `ownbridge version` | the version: `ownbridge 0.1.0` for a release, `ownbridge edge-<commit>` for the `edge` image, `ownbridge dev` for a build from source |
-| `ownbridge admin reset-password` | a new password for a user ([below](#lost-password)) |
+| `ownbridge admin reset-password [-data DIR] <email>` | a new password for a user ([below](#lost-password)); `-data` (`OWNBRIDGE_DATA`) as for `serve` |
 
 Every command prints its own flags with `-h`.
 
@@ -24,7 +24,7 @@ dashes as underscores; a flag on the command line wins.
 |------|-------------|---------|---|
 | `-data` | `OWNBRIDGE_DATA` | `/var/lib/ownbridge` (the image sets `/data`) | the data directory ([below](#data-directory)) |
 | `-listen` | `OWNBRIDGE_LISTEN` | `:8080` | address of the one HTTP listener: web interface, API, MCP, OAuth. Plain HTTP, meant to sit behind a reverse proxy that serves HTTPS |
-| `-public-url` | `OWNBRIDGE_PUBLIC_URL` | | the address people and programs use, e.g. `https://bridge.example.com`. Spaces' MCP addresses, OAuth metadata and the `resource` tokens are bound to are built from it; after changing it, programs connected by signing in must connect again |
+| `-public-url` | `OWNBRIDGE_PUBLIC_URL` | | the address people and programs use, e.g. `https://bridge.example.com`. Spaces' MCP addresses, OAuth metadata and the `resource` tokens are bound to are built from it. **Needed for OAuth**: without it, `/oauth/…` and `/.well-known/…` answer `404`, programs can connect only with access keys, and the web interface shows MCP addresses without the host (a warning is logged at start). After changing it, programs connected by signing in must connect again. `http://` is accepted for tests on your own computer; then the session cookie is not marked secure |
 | `-allow-private-hosts` | `OWNBRIDGE_ALLOW_PRIVATE_HOSTS` | off | allow connections to mail, calendar and contact servers on loopback, private and other non-public addresses, e.g. a server in your own network ([Security.md](Security.md#which-servers-ownbridge-connects-to)) |
 | `-trusted-proxies` | `OWNBRIDGE_TRUSTED_PROXIES` | | addresses or CIDRs, comma-separated, whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed ([below](#behind-a-reverse-proxy)) |
 | `-log-format` | `OWNBRIDGE_LOG_FORMAT` | `text` | `text` or `json` (one JSON object per line, for log collectors) |
@@ -43,9 +43,9 @@ What `serve` answers on `-listen`:
 | `/api/auth/…` | signing in and out |
 | `/mcp/{slug}`, `/mcp/a/{slug}` | a space's MCP endpoint ([MCP.md](MCP.md#endpoints)) |
 | `/mcp` | MCP with an access key in the header |
-| `/oauth/…` | OAuth for MCP programs |
-| `/.well-known/oauth-protected-resource/mcp/…` | a space's protected-resource metadata (RFC 9728) |
-| `/.well-known/oauth-authorization-server` | the authorization server's metadata |
+| `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/oauth/register`, `/oauth/consent` | OAuth for MCP programs: sign-in with PKCE, tokens, revoking, dynamic registration, the way to the consent page ([MCP.md](MCP.md#signing-in-oauth)); only with `-public-url` |
+| `/.well-known/oauth-protected-resource/mcp/{slug}`, `/.well-known/oauth-protected-resource/mcp/a/{slug}` | a space's protected-resource metadata (RFC 9728); only with `-public-url` |
+| `/.well-known/oauth-authorization-server` | the authorization server's metadata (RFC 8414); only with `-public-url` |
 | `/healthz` | health check: `200` when the database answers, without signing in; the container's health check uses it |
 | `/api/setup` | `GET` answers `{"needed": true|false}` without signing in: whether the first user still has to be created |
 

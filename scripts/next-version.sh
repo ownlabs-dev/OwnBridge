@@ -8,14 +8,18 @@
 # Prints three lines on stdout:
 #   version=<X.Y.Z or empty when there is nothing to release>
 #   previous=<X.Y.Z of the last release, empty before the first>
-#   bump=<major|minor|patch|none>
+#   bump=<major|minor|patch|none>  (the highest level of the commits)
 # and, with <notes-file>, writes the release notes (markdown) there.
 #
 # Rules (scripts/commit-type.sh decides per commit): a breaking change
 # ("!" or a "BREAKING CHANGE:" footer) raises the major number, feat: the
 # minor number, fix: and perf: the patch number; the highest wins. Other
-# types release nothing. The first release is 0.1.0 when anything since the
-# start of the history would release something.
+# types release nothing. The first release (no tag vX.Y.Z yet) is 0.1.0
+# when anything since the start of the history would release something.
+# Before 1.0.0 (0.x), a breaking change raises only the minor number
+# (0.4.2 -> 0.5.0), as semver allows for 0.x; leaving 0.x for 1.0.0 is a
+# deliberate decision and needs a change to this script, never a tag made
+# by hand.
 #
 # Merge commits are skipped: their changes are in the commits they bring
 # in. Commits that do not follow the format count as "none" (the commits
@@ -72,7 +76,11 @@ if [ "$bump" != none ]; then
     version=0.1.0
   else
     IFS=. read -r major minor patch <<<"$previous"
-    case $bump in
+    effective=$bump
+    if [ "$major" = 0 ] && [ "$bump" = major ]; then
+      effective=minor
+    fi
+    case $effective in
       major) version="$((major + 1)).0.0" ;;
       minor) version="$major.$((minor + 1)).0" ;;
       patch) version="$major.$minor.$((patch + 1))" ;;

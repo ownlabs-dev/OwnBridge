@@ -145,20 +145,22 @@ func runServe(args []string, stderr io.Writer) error {
 	// spaces' addresses); its plugin runs on control's sesam instance.
 	var oa *oauth.Server
 	var plugins []sesam.Plugin
+	var svc *control.Service
 	if publicURL != "" {
-		oa, err = oauth.New(oauth.Options{PublicURL: publicURL, Spaces: spaceKind(st)})
+		oa, err = oauth.New(oauth.Options{PublicURL: publicURL, Spaces: spaceKind(&svc)})
 		if err != nil {
 			return err
 		}
 		plugins = append(plugins, oa.Plugin())
 	}
-	svc, err := control.New(ctx, control.Config{Store: st, Secrets: box, PublicURL: publicURL, AuthPlugins: plugins})
+	svc, err = control.New(ctx, control.Config{Store: st, Secrets: box, PublicURL: publicURL, AuthPlugins: plugins})
 	if err != nil {
 		return err
 	}
-	accounts := &bridge.Accounts{Control: svc, Guard: guard, Settings: bridge.StoreSettings(st), Pool: pool}
+	accounts := &bridge.Accounts{Control: svc, Guard: guard, Pool: pool}
+	svc.OnAccountChanged(accounts.Forget)
 	svc.SetRemote(&bridge.Remote{Guard: guard})
-	svc.SetSender(&bridge.Sender{Mail: mailSvc, Accounts: accounts, Account: bridge.StoreAccount(st)})
+	svc.SetSender(&bridge.Sender{Mail: mailSvc, Accounts: accounts})
 	if code := svc.SetupCode(); code != "" {
 		// The only way to the first user: whoever can read this log runs
 		// the server anyway.
@@ -221,16 +223,12 @@ func runServe(args []string, stderr io.Writer) error {
 	return runErr
 }
 
-// spaceKind looks up a space's kind by slug for internal/oauth.
-func spaceKind(st *store.Store) oauth.SpaceKind {
+// spaceKind looks up a space's kind by slug for internal/oauth through
+// control. OAuth's plugin has to exist before control (control sets it up
+// on its sesam instance), so it gets the service through svc, which is
+// set before the listener starts and anything asks.
+func spaceKind(svc **control.Service) oauth.SpaceKind {
 	return func(ctx context.Context, slug string) (string, bool, error) {
-		sp, err := st.SpaceBySlug(ctx, slug)
-		if errors.Is(err, store.ErrNotFound) {
-			return "", false, nil
-		}
-		if err != nil {
-			return "", false, err
-		}
-		return sp.Kind, true, nil
+		return (*svc).SpaceKindBySlug(ctx, slug)
 	}
 }

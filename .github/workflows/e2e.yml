@@ -1,0 +1,58 @@
+name: e2e
+
+# End to end: a local OwnMail as the remote mail server, OwnBridge with the
+# web interface built in, and a real MCP client (scripts/e2e.sh,
+# internal/e2e). Not a required check: it depends on OwnMail's release.
+
+on:
+  pull_request:
+    paths:
+      - "internal/**"
+      - "cmd/**"
+      - "scripts/e2e.sh"
+      - ".github/workflows/e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The OwnMail release the test runs against; raise it on purpose.
+  OWNMAIL_VERSION: v1.4.0
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ownlabs-dev/ownmail
+          ref: ${{ env.OWNMAIL_VERSION }}
+          path: .ownmail
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .ownmail/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build OwnMail
+        working-directory: .ownmail
+        run: go build -o "$RUNNER_TEMP/ownmail" ./cmd/ownmail
+      - name: End-to-end test
+        env:
+          OWNMAIL_BIN: ${{ runner.temp }}/ownmail
+        run: scripts/e2e.sh

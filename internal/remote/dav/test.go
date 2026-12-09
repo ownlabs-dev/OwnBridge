@@ -78,3 +78,29 @@ func count(ctx context.Context, client webdav.HTTPClient, u *url.URL, service st
 	books, err := c.FindAddressBooks(ctx, u.Path)
 	return len(books), err
 }
+
+// Home is the home to work in for an address the person entered, found as
+// the connection test finds it: the address itself when it holds
+// calendars (service "caldav") or address books ("carddav"), otherwise the
+// current user's home named by the server at that address (a server or
+// account address such as https://host/dav/). When nothing better is
+// found the address is returned as it is.
+func Home(ctx context.Context, a Account, homeURL, service string) (string, error) {
+	if err := checkURL(homeURL); err != nil {
+		return "", err
+	}
+	u, _ := url.Parse(homeURL)
+	hc, cs := a.httpClient(false)
+	client := webdav.HTTPClientWithBasicAuth(hc, a.Username, a.Password)
+	n, err := count(ctx, client, u, service)
+	if err != nil {
+		return "", a.classify(err, cs)
+	}
+	if n > 0 {
+		return homeURL, nil
+	}
+	if home, err := a.homeAt(ctx, u, service); err == nil && home != "" {
+		return home, nil
+	}
+	return homeURL, nil
+}

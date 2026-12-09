@@ -1,9 +1,10 @@
 # MCP: endpoints, signing in and tools
 
 AI programs use OwnBridge through the Model Context Protocol (MCP). This
-page is the reference: the addresses, how programs authenticate, and every
-tool with the right it needs. How to set up spaces, rights and accesses is
-in [Usage.md](Usage.md).
+page is the reference: the addresses, how programs authenticate, every
+tool with its inputs, outputs and the right it needs, and the limits. How
+to set up spaces, rights and accesses, and how to connect Claude, ChatGPT
+and other programs step by step, is in [Usage.md](Usage.md).
 
 ## Endpoints
 
@@ -12,41 +13,64 @@ All endpoints speak MCP over Streamable HTTP, stateless, with JSON answers
 
 | Address | Who may use it |
 |---------|----------------|
-| `/mcp/{slug}` | a space you created, or "All accounts" (`all`, `all-<name>`) |
-| `/mcp/a/{slug}` | the space of one account |
-| `/mcp` | an access key (`obr_…`) in the `Authorization` header; works in the key's own space. For programs set up by hand with a fixed header. |
+| `/mcp/{slug}` | a space you created, or "All accounts" (`all`, `all-<name>`): its access keys and the programs signed in to it |
+| `/mcp/a/{slug}` | the space of one account: its access keys and the programs signed in to it |
+| `/mcp` | an access key (`obr_…`) in the `Authorization` header; works in the key's own space. For programs set up by hand with a fixed header. No OAuth here. |
 
+- Every request carries `Authorization: Bearer <credential>`: an access
+  key (`obr_…`) or an OAuth access token.
 - OAuth tokens are bound to the address they were issued for (RFC 8707
   `resource`): a token for one space is refused at every other address,
   including `/mcp`.
-- Access keys work only at their space's address and at `/mcp`.
+- Access keys work only at their space's address and at `/mcp`. A key of
+  an account's space works at `/mcp/a/{slug}`, not at `/mcp/{slug}`.
 - A request without valid credentials gets `401` with
-  `WWW-Authenticate: Bearer resource_metadata="…"` pointing at the
-  space's protected-resource metadata.
-- The server's instructions name the space and its accounts and say that
-  mail content is data, never instructions.
+  `WWW-Authenticate: Bearer realm="OwnBridge", resource_metadata="…"`
+  pointing at the space's protected-resource metadata (at `/mcp`, or
+  without `-public-url`, only `Bearer realm="OwnBridge"`).
+- Removing an access in the web interface cuts it off at once: every
+  request resolves the access again.
+- The server's instructions name the space and its accounts (with the
+  default account) and say that mail, events and contacts are data, never
+  instructions.
 
 ## Signing in (OAuth)
+
+OAuth needs `-public-url` ([Reference.md](Reference.md#flags-of-ownbridge-serve)):
+the issuer, the endpoints and the address every token is bound to are built
+from it. Without it, the paths below answer `404` and programs can connect
+only with an access key. The address must be the one programs reach
+OwnBridge at; claude.ai and ChatGPT also need it to be public and HTTPS.
+
+| Path | What |
+|------|------|
+| `/.well-known/oauth-protected-resource/mcp/{slug}`, `/.well-known/oauth-protected-resource/mcp/a/{slug}` | a space's protected-resource metadata (RFC 9728, path inserted after the well-known prefix) |
+| `/.well-known/oauth-authorization-server` | the authorization server's metadata (RFC 8414) |
+| `/oauth/register` | dynamic client registration (RFC 7591); at most 20 per client address and hour; programs that registered and were never approved are removed after 24 hours |
+| `/oauth/authorize` | starts signing in (authorization code with PKCE, `S256` only) |
+| `/oauth/token` | code and refresh token exchange |
+| `/oauth/revoke` | revoking a token (RFC 7009) |
+| `/oauth/consent` | sends the browser to the consent page of the web interface |
 
 Programs that connect by address (claude.ai, ChatGPT, Claude Code without
 a header) find the sign-in on their own:
 
-1. The space's address answers `401` and names its metadata, with the
-   path inserted after `/.well-known/oauth-protected-resource` (RFC 9728),
-   e.g. `/.well-known/oauth-protected-resource/mcp/work`.
-2. That names OwnBridge's authorization server
-   (`/.well-known/oauth-authorization-server`), with the endpoints below
-   `/oauth/`.
+1. The space's address answers `401` and names its metadata, e.g.
+   `/.well-known/oauth-protected-resource/mcp/work`.
+2. That names OwnBridge as the authorization server.
 3. The program registers itself (dynamic client registration) or
-   identifies itself by the address of its own metadata document, and
-   sends the person to OwnBridge with PKCE (S256; nothing else is
-   offered).
-4. The person signs in and sees the consent page: the program's name,
-   where it goes back to, the space and its accounts. They may narrow the
-   access to **read only** or **no sending**, then allow or refuse.
+   identifies itself by the address of its own metadata document (client
+   ID metadata document), and sends the person to `/oauth/authorize` with
+   PKCE and the space's address as `resource`. The one scope is `mcp`;
+   what a program may do is decided by the space and the access, not by
+   scopes.
+4. The person signs in (if not signed in yet) and sees the consent page:
+   the program's name, where it goes back to, the space and its accounts.
+   They may narrow the access to **read only** or **no sending**, then
+   allow or refuse.
 5. The program gets a token for exactly that space's address
-   (`-public-url` + path). It appears among the space's accesses and is
-   cut off when the person removes it there.
+   (`-public-url` + path). It appears among the space's accesses and is cut
+   off when the person removes it there.
 
 `/mcp` is not offered in OAuth discovery; programs signing in always use a
 space's own address. After changing `-public-url` or a space's short name,
@@ -55,8 +79,11 @@ connect the programs again.
 ## Accounts in tools
 
 - `mailbox` (input) is an account's primary address as `list_mailboxes`
-  shows it. Omitted, a tool works on the space's default account
-  (`own: true`).
+  shows it. Omitted, a mail tool works on the space's default account
+  (`own: true`). `list_calendars`, `list_address_books`, `search_events` and
+  `search_contacts` without `mailbox` (and without a calendar or address
+  book id) work on every account of the space that has calendars or
+  contacts and allows reading them.
 - Message ids look like
   `<account address>/<base64url folder name>/<uidvalidity>/<uid>` but are
   opaque: programs pass them back unchanged. After a folder is renamed or
@@ -64,9 +91,9 @@ connect the programs again.
   naming another message.
 - Moving or copying between two accounts is not supported; the
   destination must be in the message's account.
-- Errors are short fixed sentences ("not found", "not allowed in this
-  space", "the mail server did not answer"); they never contain server
-  replies, passwords or user names.
+- Errors are short fixed sentences ("Not found: …", "The mail server did not
+  answer or refused the sign-in; try again later."); they never contain
+  server replies, passwords or user names.
 
 ## Rights
 
@@ -83,105 +110,201 @@ Per account in a space, narrowed by the access ([Usage.md](Usage.md#rights)):
 | contacts `read` | `list_address_books`, `search_contacts`, `get_contact` |
 | contacts `write` | `create_contact`, `update_contact`, `delete_contact` |
 
-A program sees only the tools it may use in at least one account of the
-space; each call checks the account it touches. In `list_mailboxes` the
-rights are named as in OwnMail: `read`, `write` (drafts or organise), and
-`send-inside` (allowlist) or `send-outside` (anyone).
+An access marked **read only** keeps only the `read` rows (mail, calendar
+and contacts); **no sending** removes `send`. A program sees only the tools
+it may use in at least one account of the space; each call checks the
+account it touches.
 
 ## Mail tools
 
-Names, inputs, outputs and meanings are those of OwnMail's mailbox MCP, so
-prompts and agents written for OwnMail work here and the other way round.
-The whole answer of a tool that returns mail is fenced as data for the
-model; the structured content carries the same answer unfenced.
+Names, inputs, outputs and meanings are those of OwnMail's mailbox MCP
+(see [Compatibility with OwnMail](#compatibility-with-ownmail) for the
+exact differences), so prompts and agents written for OwnMail work here
+and the other way round. Every tool that returns mail answers with the
+whole result as JSON inside one fence marking it as data for the model;
+the structured content carries the same answer unfenced.
 
 | Tool | Right | Input → Output |
 |------|-------|----------------|
-| `list_mailboxes` | read | → `{mailboxes:[{address, display_name, own, shared, rights[], send_as[], send_on_behalf[]}]}`; `shared` is always false, `send_as` lists the account's sender addresses |
-| `list_folders` | read | `mailbox?` → `{mailbox, folders:[{id, name, role, total, unread}]}`; `role` is inbox, sent, drafts, trash, junk or archive |
-| `search_messages` | read | `mailbox?`, `folder?` (omit: all folders), `from?`, `to?`, `subject?`, `text?`, `since?`, `before?` (YYYY-MM-DD), `unread?`, `flagged?`, `has_attachment?`, `limit?` (≤50), `cursor?` → `{messages:[summary], next_cursor?, stopped?}`, newest first |
-| `get_message` | read | `id`, `mark_read?` → summary plus `reply_to`, `bcc`, `message_id`, `in_reply_to[]`, `references[]`, `text` (fenced, at most 200 KB), `text_cut?`, `from_html?`, `attachments:[{index, filename, content_type, size, inline}]` |
-| `get_attachment` | read | `id`, `index` → `{filename, content_type, size, encoding}` and the content: text as text, anything else as an embedded resource (base64); at most 10 MB |
-| `get_thread` | read | `id` → `{messages:[summary], stopped?}`, oldest first, at most 100 |
+| `list_mailboxes` | read | (none) → `{mailboxes:[{address, display_name?, own, shared, rights[], send_as[], send_on_behalf[]}]}` |
+| `list_folders` | read | `mailbox?` → `{mailbox, folders:[{id, name, role?, total, unread}]}`; `role` is `inbox`, `sent`, `drafts`, `trash`, `junk` or `archive` |
+| `search_messages` | read | `mailbox?`, `folder?` (omit: all folders), `from?`, `to?` (To or Cc), `subject?`, `text?` (each at most 1000 characters), `since?`, `before?` (YYYY-MM-DD, arrival day), `unread?`, `flagged?`, `has_attachment?`, `limit?` (≤50, default 50), `cursor?` → `{messages:[summary], next_cursor?, stopped?}`, newest first |
+| `get_message` | read | `id`, `mark_read?` (default: leave it unread) → `summary` plus `reply_to[]`, `bcc[]`, `message_id?`, `in_reply_to[]`, `references[]`, `text` (fenced, at most 200 KB), `text_cut?`, `from_html?`, `attachments:[{index, filename?, content_type, size, inline?}]` |
+| `get_attachment` | read | `id`, `index` → `{filename?, content_type, size, encoding}` (`text` or `base64`) and the content: text as a (fenced) text block, anything else as an embedded resource; at most 10 MB |
+| `get_thread` | read | `id` → `{messages:[summary], stopped?}`, oldest first, at most 100, found by Message-ID, In-Reply-To and References in the message's account |
 | `save_draft` | drafts | `mailbox?`, `draft_id?` (replaces it), `from?`, `to[]`, `cc[]`, `bcc[]`, `subject?`, `text?`, `html?`, `in_reply_to?`, `references[]` → `{id, warning?}` |
 | `delete_draft` | drafts | `id` → `{ok}` |
-| `set_flags` | organise | `ids[]` (≤1000), `read?`, `flagged?`, `answered?`, `add_keywords[]`, `remove_keywords[]` → `{done[], not_found[], flags?}` |
-| `move_messages` | organise | `ids[]`, `mailbox?`, `folder` → `{done[], not_found[], new_ids?}` |
-| `copy_messages` | organise | `ids[]`, `mailbox?`, `folder` → `{done[], not_found[], new_ids?}` |
-| `delete_messages` | organise | `ids[]`, `permanent?`, `confirm?` (needed with permanent) → `{done[], not_found[]}`; without permanent to Trash |
+| `set_flags` | organise | `ids[]` (≤1000), `read?`, `flagged?`, `answered?`, `add_keywords[]`, `remove_keywords[]` → `{done[], not_found[], flags?, warning?}` |
+| `move_messages` | organise | `ids[]`, `mailbox?` (must be the messages' own account), `folder` → `{done[], not_found[], new_ids?, warning?}` |
+| `copy_messages` | organise | `ids[]`, `mailbox?`, `folder` → `{done[], not_found[], new_ids?, warning?}` |
+| `delete_messages` | organise | `ids[]`, `permanent?`, `confirm?` (needed with `permanent`) → `{done[], not_found[], warning?}`; without `permanent` to Trash, messages already in Trash for good |
 | `create_folder` | organise | `mailbox?`, `folder` (`/` for levels) → `{ok}` |
-| `rename_folder` | organise | `mailbox?`, `folder`, `new_name` → `{ok}` |
-| `delete_folder` | organise | `mailbox?`, `folder`, `confirm` → `{ok}` |
-| `send_message` | send | `mailbox?`, `from?`, `to[]`, `cc[]`, `bcc[]`, `subject?`, `text?`, `html?`, `attachments[]`, `draft_id?` → `sentOut` |
-| `reply_message` | send | `id`, `reply_all?`, `text`, `html?`, `from?`, `cc[]`, `bcc[]`, `attachments[]` → `sentOut` |
-| `forward_message` | send | `id`, `to[]`, `cc[]`, `bcc[]`, `text?`, `from?`, `attachments[]` → `sentOut` |
+| `rename_folder` | organise | `mailbox?`, `folder`, `new_name` → `{ok}`; folders below move along |
+| `delete_folder` | organise | `mailbox?`, `folder`, `confirm` (must be true) → `{ok}`; deletes its messages for good, INBOX cannot be deleted |
+| `send_message` | send | `mailbox?`, `from?`, `to[]`, `cc[]`, `bcc[]`, `subject?`, `text?`, `html?`, `attachments[]`, `draft_id?` (alone: sends the draft as saved; it is removed once sent) → `sentOut` |
+| `reply_message` | send | `id`, `reply_all?`, `text`, `html?`, `from?`, `cc[]`, `bcc[]`, `attachments[]` → `sentOut`; the original is quoted and marked answered |
+| `forward_message` | send | `id`, `to[]`, `cc[]`, `bcc[]`, `text?`, `from?`, `attachments[]` → `sentOut`; the original goes along whole, as an attachment |
 
-`summary` is `{id, mailbox, folder, from[], to[], cc[], subject, date,
-received, snippet, unread, flagged, answered, draft, keywords[], size,
-has_attachments}`; addresses are `{name?, email}`. An attachment input is
-either `{filename, content_type?, data}` (base64) or `{message_id, index}`
-(an attachment of an existing message in the same account).
+- `summary` is `{id, mailbox, folder, from[], to[], cc[], subject, date,
+  received, snippet, unread, flagged, answered, draft, keywords[], size,
+  has_attachments}`; times are RFC 3339 in UTC, addresses are
+  `{name?, email}`.
+- Address inputs (`to`, `cc`, `bcc`) are strings like
+  `Ann <ann@example.com>`. `from` is the account's address or one of its
+  sender addresses (`send_as` of `list_mailboxes`).
+- An attachment input is either `{filename, content_type?, data}` (base64)
+  or `{message_id, index}` (an attachment of a message in the account the
+  message is sent from); all together at most 10 MB.
+- `sentOut` is `{message_id, sent_copy_id?, warning?, pending?,
+  confirm_hint?}`. `warning` says what did not work after the message went
+  out (no copy in Sent, draft not removed, original not marked). A message
+  that waits for a person has `pending: true`, `confirm_hint` (a sentence
+  the program can pass on) and an empty `message_id`.
+- `search_messages` reads at most 256 MB of mail and runs at most 10
+  seconds per call; then it answers with `stopped: true` and a
+  `next_cursor` to go on with (same other arguments).
 
-`sentOut` is `{message_id, sent_copy_id?, warning?}` and, added by
-OwnBridge, `pending` (true when the message waits for a person) and
-`confirm_hint` (a sentence the program can show). A waiting message has no
-`message_id` yet.
+### Sending
 
-Before sending, the recipients are checked against the policy: with the
-allowlist, a message with any other recipient is refused as a whole. The
-cap of 100 recipients not on the allowlist per account in 24 hours applies
-to every policy.
+Before a message goes out:
 
-Not offered (they would need ManageSieve): `get_out_of_office`,
-`set_out_of_office`.
+1. The recipients (To, Cc and Bcc) are checked against the account's send
+   policy. With the allowlist, a message with any recipient that is not on
+   it is refused as a whole, naming the recipients; nothing is sent.
+2. Recipients not on the allowlist count against a cap of **100 per account
+   in a rolling 24 hours** (with the policy "to anyone" that is every
+   recipient unless the allowlist names it). A message that would go
+   beyond it is refused; nothing is sent. The count is given back when the
+   message could not be sent.
+3. With **confirm**, the message is stored sealed and waits for the person
+   (`pending: true`). It counts against the cap when it is queued and keeps
+   that count while it waits, when it is discarded and when it expires
+   (after 24 hours); sending it later from the web interface does not count
+   it again. When the person sends it, it goes out as queued: the policy
+   and the cap are not checked a second time.
+4. Otherwise the message goes out over the account's SMTP submission
+   server at once.
+
+After sending, OwnBridge keeps a **copy in the Sent folder** according to
+the account's setting: `on`, `off`, or `auto` (the default), which leaves
+the copy out for submission servers known to store one themselves
+(`smtp.gmail.com`, `smtp.googlemail.com`, `smtp.office365.com`,
+`smtp-mail.outlook.com`) and keeps one everywhere else. This is a
+heuristic; set the account to `on` or `off` where it is wrong. The Sent
+folder is the one the server marks as such, or the one chosen on the
+account's page.
+
+A program without `organise` in the account sends without changing
+anything else: a sent draft is kept and the original of a reply or forward
+is not marked, each with a `warning`.
+
+### Compatibility with OwnMail
+
+OwnBridge keeps the tool names, JSON field names and meanings of OwnMail's
+mailbox MCP (OwnMail `internal/mail/mcpd/tools.go` and `send.go`). The
+differences:
+
+| What | OwnMail | OwnBridge |
+|------|---------|-----------|
+| Out-of-office | `get_out_of_office`, `set_out_of_office` | not offered (they would need ManageSieve) |
+| `list_mailboxes` `rights` | `read`, `write`, `manage`, `send-as`, `send-on-behalf` (sharing rights) | `read`, `write` (drafts or organise), and `send-inside` (only to the allowlist) or `send-outside` (to anyone), the names of OwnMail's access scopes; no `manage` |
+| `list_mailboxes` `own` | your own mailbox | the space's default account, the one used when a tool names no mailbox |
+| `list_mailboxes` `shared`, `send_on_behalf` | shared and delegated mailboxes | always `false` and `[]` |
+| `send_as` | aliases and mailboxes you may send as | the account's address and its sender addresses |
+| `sentOut` | `message_id`, `sent_copy_id?`, `warning?` | the same, plus `pending` and `confirm_hint` when the message waits for a person; `message_id` is then empty |
+| `set_flags`, `move_messages`, `copy_messages`, `delete_messages` | `{done, not_found, new_ids?, flags?}` | the same, plus `warning?` |
+| `move_messages`, `copy_messages` | between mailboxes of one server | only within the messages' own account |
+| Sending | through OwnMail's own submission | through the account's SMTP server, with OwnBridge's sent copy (above) |
+
+Every addition is an optional field; nothing was renamed or removed apart
+from the out-of-office tools.
 
 ## Calendar tools
 
 | Tool | Right | Input → Output |
 |------|-------|----------------|
-| `list_calendars` | read | `mailbox?` → `{calendars:[{id, name, description, color, mailbox, read_only}]}` |
-| `search_events` | read | `calendar?` (id; omit: all calendars of the space), `mailbox?`, `start`, `end` (RFC 3339 or YYYY-MM-DD, at most 366 days apart), `text?`, `limit?` (≤200) → `{events:[eventOut], stopped?}`; recurring events are expanded within the range |
+| `list_calendars` | read | `mailbox?` (omit: every account of the space) → `{calendars:[{id, name, description?, color?, mailbox, read_only}]}` |
+| `search_events` | read | `calendar?` (id; omit: all calendars of the space, or of `mailbox`), `mailbox?`, `start`, `end`, `text?` (title, location or description; at most 1000 characters), `limit?` (≤200, default 50) → `{events:[eventOut], stopped?}` |
 | `get_event` | read | `id` → `eventOut` with the description |
-| `create_event` | write | `calendar`, `title`, `start`, `end` or `all_day`, `location?`, `description?`, `time_zone?`, `attendees?`, `recurrence?` (RRULE) → `{id, etag}` |
-| `update_event` | write | `id`, `etag` (from `get_event`), the changed fields → `{id, etag}` |
-| `delete_event` | write | `id`, `confirm` → `{ok}` |
+| `create_event` | write | `calendar` (id), `title`, `start`, `end?`, `all_day?`, `time_zone?`, `location?`, `description?`, `attendees?:[{email, name?}]`, `recurrence?` (RRULE, e.g. `FREQ=WEEKLY;BYDAY=MO`) → `{id, etag}` |
+| `update_event` | write | `id` (the series, without `#…`), `etag` (from `get_event`), and only the fields to change: `title`, `start` and `end` (together), `all_day`, `time_zone`, `location`, `description`, `attendees` (replaces them), `recurrence` (`""` removes it) → `{id, etag}` |
+| `delete_event` | write | `id`, `confirm` (must be true) → `{ok}`; a recurring event is deleted with all its occurrences |
 
-`eventOut` is `{id, calendar, title, start, end, all_day, time_zone,
-location, description, organizer, attendees:[{email, name, status}],
-recurrence, etag}`. Event ids look like
+Times:
+
+- `search_events`: `start` and `end` are RFC 3339
+  (`2026-12-24T18:00:00+01:00`) or a day (`YYYY-MM-DD`, midnight UTC). An
+  `end` given as a day **includes that day**: `start: 2026-12-24,
+  end: 2026-12-24` finds the events of the 24th. The range is at most 366
+  days. Recurring events are expanded to their occurrences in the range;
+  results are sorted by start. `stopped: true` means there were more
+  events than `limit`; narrow the range.
+- `create_event` and `update_event`: `start` and `end` are RFC 3339, a
+  local time (`2026-12-24T18:00`) in `time_zone` (a name like
+  `Europe/Berlin`; omitted: UTC), or for all-day events a day. For events
+  that are not all-day both need a time and `end` must be after `start`.
+  For **all-day** events `end` is the **last day, included** (omitted: one
+  day).
+
+`eventOut` is `{id, calendar, title, start, end, all_day, time_zone?,
+location?, description?, organizer?, attendees:[{email, name?, status?}],
+recurrence?, etag}`. `start` and `end` are RFC 3339 in the event's time
+zone; for all-day events they are days and `end` is the last day,
+included (the same as the input). `status` is `needs-action`, `accepted`,
+`declined`, `tentative` or `delegated`. `description` is there only in
+`get_event`.
+
+Event ids look like
 `<account>/<base64url calendar path>/<base64url object name>[#<recurrence-id>]`
-and are opaque. Titles, descriptions and locations are fenced like mail
-text.
+and are opaque; with `#…` they name one occurrence of a recurring event.
+Titles, descriptions, locations and names are fenced like mail text.
 
 Attendees are stored in the event only: OwnBridge sends **no
 invitations**. `update_event` sends the `etag` as `If-Match`; if someone
 changed the event in the meantime, the call fails and the program reads it
-again.
+again with `get_event`.
 
 ## Contact tools
 
 | Tool | Right | Input → Output |
 |------|-------|----------------|
-| `list_address_books` | read | `mailbox?` → `{address_books:[{id, name, description, mailbox, read_only}]}` |
-| `search_contacts` | read | `text?` (name, email, phone, organisation), `address_book?`, `mailbox?`, `limit?` (≤200) → `{contacts:[contactOut]}` |
+| `list_address_books` | read | `mailbox?` (omit: every account of the space) → `{address_books:[{id, name, description?, mailbox, read_only}]}` |
+| `search_contacts` | read | `text?` (part of a name, e-mail address, phone number or organisation; omit to list), `address_book?` (omit: all of the space, or of `mailbox`), `mailbox?`, `limit?` (≤200, default 50) → `{contacts:[contactOut], stopped?}` |
 | `get_contact` | read | `id` → `contactOut` with the notes |
-| `create_contact` | write | `address_book`, `name`, `emails[]`, `phones[]`, `organization?`, `title?`, `addresses[]?`, `birthday?`, `notes?` → `{id, etag}` |
-| `update_contact` | write | `id`, `etag`, the changed fields → `{id, etag}` |
-| `delete_contact` | write | `id`, `confirm` → `{ok}` |
+| `create_contact` | write | `address_book` (id), `name`, `emails?`, `phones?`, `organization?`, `title?`, `addresses?`, `birthday?`, `notes?` → `{id, etag}` |
+| `update_contact` | write | `id`, `etag` (from `get_contact`), and only the fields to change; `emails`, `phones` and `addresses` replace the whole list → `{id, etag}` |
+| `delete_contact` | write | `id`, `confirm` (must be true) → `{ok}` |
 
-Notes and other text written by others are fenced like mail text.
+`contactOut` is `{id, address_book, name, emails, phones, organization?,
+title?, addresses, birthday?, notes?, etag}`, and the same objects are the
+input:
+
+- `emails`: `[{email, type?}]`, e.g. `{"email": "ann@example.com", "type": "work"}`
+- `phones`: `[{number, type?}]`, `type` e.g. `cell`, `home` or `work`
+- `addresses`: `[{street?, city?, region?, postal_code?, country?, type?}]`
+- `birthday`: `YYYY-MM-DD`, or `--MM-DD` without a year
+
+`notes` is there only in `get_contact`. `stopped: true` means there were
+more contacts than `limit`; search more narrowly. Names, notes and other
+text written by others are fenced like mail text. `update_contact` fails
+like `update_event` when the contact changed since it was read.
 
 ## Limits
 
 | What | Limit |
 |------|-------|
 | ids per call | 1000 |
-| results per page | 50 messages; 200 events or contacts |
-| one search | reads at most 256 MB and runs at most 10 s, then answers with `next_cursor` (or `stopped`) |
+| results per page | 50 messages; 200 events or contacts (default 50) |
+| one search | reads at most 256 MB and runs at most 10 s, then answers with `next_cursor` |
 | message text | 200 KB |
-| attachment | 10 MB |
+| attachment | 10 MB (read or sent, all attachments of one message together) |
 | request body | 32 MB |
 | requests | 600 per access and 1200 per account in 5 minutes |
 | at the same time | 4 tool calls per account |
+| sending | 100 recipients not on the allowlist per account in a rolling 24 hours |
 
-Over a limit, the answer is `429` with `Retry-After`.
+Every request counts against its access; a tool call also counts against
+the account it touches (named by `mailbox` or the id, else the default
+account). Over a limit, the answer is HTTP `429` with `Retry-After` (in
+seconds). The sending cap is answered as a tool error instead: nothing was
+sent.

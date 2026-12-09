@@ -84,11 +84,12 @@ func TestHandler(t *testing.T) {
 // instead of the web interface.
 func TestHandlerMounts(t *testing.T) {
 	st, _ := store.New(memstore.New())
-	oa, err := oauth.New(oauth.Options{PublicURL: "https://bridge.example.com", Spaces: spaceKind(st)})
+	var svc *control.Service
+	oa, err := oauth.New(oauth.Options{PublicURL: "https://bridge.example.com", Spaces: spaceKind(&svc)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := control.New(context.Background(), control.Config{Store: st, Secrets: secrets.NewRandom(), PublicURL: "https://bridge.example.com",
+	svc, err = control.New(context.Background(), control.Config{Store: st, Secrets: secrets.NewRandom(), PublicURL: "https://bridge.example.com",
 		AuthPlugins: []sesam.Plugin{oa.Plugin()}})
 	if err != nil {
 		t.Fatal(err)

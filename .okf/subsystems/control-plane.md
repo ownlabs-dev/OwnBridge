@@ -3,7 +3,7 @@ type: Subsystem
 title: Control plane
 description: internal/control - every operation and permission check, the Actor and control.Access, users, the activity log.
 tags: [control, permissions, users, activity]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T18:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -35,6 +35,29 @@ The first user is created with the setup code from the log and becomes
 admin; their "All accounts" space gets the slug `all`. Admins add users
 (`POST /api/users`); every new user gets an `all` space of their own.
 Nothing is shared between users.
+
+# Internal reads and hooks
+
+Some callers act for an access that was already checked, or before anyone
+signed in, and still go through control instead of the store:
+
+* `AccountCreds`, `AccountDAVCreds`: an account's opened passwords, for
+  `internal/bridge` when it connects.
+* `AccountSettings`: address, name, sent copy mode, folder overrides and
+  DAV addresses of an account (no secrets), read on every tool call.
+* `SpaceKindBySlug`: whether a slug names a space and its kind, for
+  `internal/oauth`'s check of a resource address.
+* `OnAccountChanged(func(accountID))`: called after an account was
+  updated or deleted (also with its user); `internal/bridge` registers
+  `Accounts.Forget` to drop pooled connections and cached DAV homes. It
+  replaced comparing a fingerprint of the settings on every call: every
+  change goes through control, and calls running at that moment cannot
+  keep old settings alive (the pool closes connections of an older
+  generation when they come back).
+
+These take no `Actor` and check no rights: call them only after
+`control.Access` allowed the operation, or for data that reveals nothing
+(the kind of a slug).
 
 # Activity
 

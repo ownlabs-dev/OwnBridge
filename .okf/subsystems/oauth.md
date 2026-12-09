@@ -3,7 +3,7 @@ type: Subsystem
 title: OAuth for MCP programs
 description: internal/oauth with sesam's oauthserver - discovery per space address, dynamic registration, PKCE, consent with narrowing, tokens bound to one space.
 tags: [oauth, mcp, sesam, security]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T18:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -29,6 +29,17 @@ sources:
    no_send}`.
 4. Approving creates an `accesses` row of kind `oauth`; the token's
    `resource` (RFC 8707) is the space's address under `-public-url`.[^architecture] [^docs-mcp]
+
+# Needs `-public-url`
+
+Without `-public-url` the OAuth server is not set up: `/oauth/…` and
+`/.well-known/…` answer `404` and programs connect only with access keys.
+The issuer, the endpoints (`/oauth/authorize`, `/oauth/token`,
+`/oauth/revoke`, `/oauth/register`, `/oauth/consent`) and every resource
+are built from it. Dynamic registration is limited to 20 per client
+address and hour; programs never approved are removed after 24 hours.
+Whether a resource names an existing space of the right kind is asked
+through `control.Service.SpaceKindBySlug` (cached for 15 seconds).
 
 # Rules
 

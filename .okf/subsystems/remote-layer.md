@@ -3,7 +3,7 @@ type: Subsystem
 title: Remote layer
 description: netguard, remote, imap, smtp, dav and autodetect - how OwnBridge reaches mail, calendar and contact servers safely.
 tags: [remote, imap, smtp, caldav, carddav, netguard, tls]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T18:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T22:00:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -39,6 +39,9 @@ only after the person confirmed it. See
 * `remote/imap` (go-imap v2 client): connect, capabilities, folder roles
   from special-use attributes, the connection test (counts folders), a
   pool per account (at most 2, closed after 5 minutes idle, memory only).
+  `Pool.Forget` closes an account's idle connections and makes the ones in
+  use close when they come back; `internal/bridge` calls it when control
+  reports a changed or deleted account.
 * `remote/smtp` (go-smtp): submission over 465 (TLS) or 587 (STARTTLS),
   never plaintext; connection test signs in without sending.
 * `remote/dav` (go-webdav caldav/carddav): discovery, size limits on

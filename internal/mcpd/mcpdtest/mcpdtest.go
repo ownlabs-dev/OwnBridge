@@ -67,8 +67,9 @@ func New(t testing.TB, publicURL string, plugins ...sesam.Plugin) *Env {
 	pool := imap.NewPool(imap.Dialer{Guard: guard})
 	t.Cleanup(pool.Close)
 	e := &Env{T: t, Store: st, Control: svc, Mail: &mail.Service{Pool: pool, SMTPGuard: guard}}
-	e.Accounts = &bridge.Accounts{Control: svc, Guard: guard, Settings: bridge.StoreSettings(st), Pool: pool}
-	e.Sender = &bridge.Sender{Mail: e.Mail, Accounts: e.Accounts, Account: bridge.StoreAccount(st)}
+	e.Accounts = &bridge.Accounts{Control: svc, Guard: guard, Pool: pool}
+	svc.OnAccountChanged(e.Accounts.Forget)
+	e.Sender = &bridge.Sender{Mail: e.Mail, Accounts: e.Accounts}
 	svc.SetSender(e.Sender)
 	_, secret, err := svc.Setup(context.Background(), svc.SetupCode(), control.Credentials{Email: "admin@example.com", Password: UserPassword, ClientIP: "192.0.2.1"})
 	if err != nil {

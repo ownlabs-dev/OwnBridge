@@ -34,7 +34,8 @@ accounts of that space and only with the rights you gave it.
   you can narrow what they may do (read only, no sending).
 - **Same tools as OwnMail**: the mail tools have the names, inputs and
   outputs of [OwnMail](https://github.com/ownlabs-dev/ownmail)'s mailbox
-  MCP, so prompts and agents keep working if you move your mail there.
+  MCP (without its out-of-office tools), so prompts and agents keep working
+  if you move your mail there.
 - **Several people**: the first user is the administrator and invites
   others; nobody sees another person's accounts.
 
@@ -90,8 +91,12 @@ claude mcp add --transport http mail https://bridge.example.com/mcp/all \
 In claude.ai (**Settings → Connectors → Add custom connector**), ChatGPT
 and other programs that connect by address, enter the space's address
 without a key: OwnBridge asks you to sign in and to confirm what the
-program may do. More in [docs/Usage.md](docs/Usage.md#connecting-ai-programs)
-and the list of tools in [docs/MCP.md](docs/MCP.md).
+program may do (read only, no sending). Signing in needs OwnBridge's public
+HTTPS address set with `-public-url`; Claude Code can do either
+(`claude mcp add --transport http mail <address>`, then `/mcp` to sign in).
+More in [docs/Usage.md](docs/Usage.md#connecting-ai-programs) and every
+tool with its fields, the differences from OwnMail and the limits in
+[docs/MCP.md](docs/MCP.md).
 
 ## Security in short
 

@@ -490,3 +490,29 @@ func TestDiscoveryCached(t *testing.T) {
 	}
 	davcore.ForgetHomes(a.ID)
 }
+
+// An account address the connection test accepts (the server finds the
+// home through the principal, as OwnMail's https://host/dav/) must lead
+// the tools to the same calendars.
+func TestStoredAccountAddressLeadsToHome(t *testing.T) {
+	ts := startServer(t)
+	seed(t, ts)
+	for _, start := range []string{"/cal/ann/", "/cal/"} {
+		a := ts.account(testPass)
+		a.ID = "account-address" + start
+		a.CalendarHome = ts.URL + start
+		t.Cleanup(func() { davcore.ForgetHomes(a.ID) })
+		res := dav.TestCalDAV(ctx(), remotetest.Guard(), a.CalendarHome, testUser, testPass, ts.cert.Fingerprint)
+		if !res.OK {
+			t.Fatalf("%s: connection test %+v", start, res)
+		}
+		cals, err := Calendars(ctx(), a)
+		if err != nil || len(cals) != 2 {
+			t.Fatalf("%s: calendars %+v, %v", start, cals, err)
+		}
+		evs, _, err := Search(ctx(), a, Query{CalendarID: calID(work), Start: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 4, 3, 0, 0, 0, 0, time.UTC)})
+		if err != nil || len(evs) == 0 {
+			t.Fatalf("%s: search %d events, %v", start, len(evs), err)
+		}
+	}
+}
