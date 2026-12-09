@@ -41,7 +41,10 @@ type Result struct {
 	SMTP       remote.Endpoint
 	CalDAVURL  string
 	CardDAVURL string
-	Source     string
+	// JMAPURL is the JMAP session address of a known provider ("" when
+	// none is known; DiscoverJMAP asks the domain itself).
+	JMAPURL string
+	Source  string
 }
 
 // DNS looks up SRV, TXT and MX records; *net.Resolver is one.
