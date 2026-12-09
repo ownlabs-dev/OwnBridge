@@ -45,7 +45,7 @@ export function RightsEditor({ draft, onChange, accounts, savedIds, accesses, fi
         <SelectChoice
           label={t({ defaultMessage: 'Default account' })}
           description={t({ defaultMessage: 'Used when a program doesn’t say which account it means.' })}
-          value={draft.default_account_id ?? draft.accounts[0].account_id}
+          value={draft.default_account_id || draft.accounts[0].account_id}
           options={draft.accounts.map((row) => ({ value: row.account_id, label: nameOf(row) }))}
           onValueChange={(id) => onChange({ ...draft, default_account_id: id })}
         />

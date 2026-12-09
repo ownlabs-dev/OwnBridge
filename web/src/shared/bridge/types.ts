@@ -1,12 +1,13 @@
-// The shapes of OwnBridge's web API (docs/Architecture.md, "Web API"). Times come as RFC 3339 text or as whole
-// seconds since 1970; the format helpers (src/shared/format) take both.
+// The shapes of OwnBridge's web API (docs/Architecture.md, "Web API"; internal/control's types). Times come as
+// RFC 3339 text; the format helpers (src/shared/format) also take whole seconds since 1970.
 export type Time = string | number
 
 export type Security = 'tls' | 'starttls'
 
 export type Server = { host: string; port: number; tls: Security }
 
-export type AccountServer = Server & { user: string; pinned: boolean }
+// pin is the trusted certificate's SHA-256 fingerprint ("" = normal verification).
+export type AccountServer = Server & { user: string; pinned: boolean; pin: string }
 
 export type Identity = { address: string; display_name: string }
 
@@ -19,16 +20,23 @@ export type Account = {
   display_name: string
   imap: AccountServer
   smtp: AccountServer
-  dav: { calendar_url: string; contacts_url: string; user: string; pinned: boolean }
+  dav: { calendar_url: string; contacts_url: string; user: string; pinned: boolean; pin: string }
   // Which passwords are stored (SMTP and DAV fall back to the incoming mail server's).
   has: { imap: boolean; smtp: boolean; dav: boolean }
   sent_copy: SentCopy
+  // Folders chosen by hand ("" = found by OwnBridge).
+  sent_folder: string
+  drafts_folder: string
+  trash_folder: string
   identities: Identity[]
+  created_at: Time
   checked_at: Time | null
   // The result of the last connection test: "" when it worked.
   check_code: string
-  // The slug of the account's own space (kind "account").
+  // The account's own space (kind "account"): its id, slug and address for AI programs.
+  space_id: string
   space_slug: string
+  space_url: string
 }
 
 export type Passwords = { imap?: string; smtp?: string; dav?: string }
@@ -50,6 +58,10 @@ export type AccountInput = {
   sent_copy?: SentCopy
   identities?: Identity[]
 }
+
+// What a connection test takes: the fields of a form, or the id of a stored account with only what changed (its
+// stored passwords are used, for the servers they were entered for).
+export type TestInput = (AccountInput & { id?: undefined }) | (Partial<AccountInput> & { id: string })
 
 export type Detected = {
   imap: Server
@@ -101,21 +113,26 @@ export type Space = {
   slug: string
   kind: SpaceKind
   url: string
-  default_account_id: string | null
+  // The account programs use when they name none; "" when the space has no accounts.
+  default_account_id: string
+  // The account of a space of kind "account".
+  account_id?: string
   accounts: SpaceAccount[]
   // How many connected programs and access keys use the space.
   accesses: number
+  created_at: Time
 }
 
 export type SpaceInput = {
   name?: string
   slug?: string
-  default_account_id?: string | null
+  default_account_id?: string
   accounts?: SpaceAccount[]
 }
 
 export type Access = {
   id: string
+  space_id: string
   name: string
   kind: 'token' | 'oauth'
   read_only: boolean
@@ -123,6 +140,8 @@ export type Access = {
   created_at: Time
   last_used_at: Time | null
   expires_at: Time | null
+  // The key's time is up (it is kept until deleted, so the person sees why a program was turned away).
+  expired: boolean
   client_name?: string
 }
 
@@ -130,7 +149,11 @@ export type NewAccess = { name: string; read_only: boolean; no_send: boolean; ex
 
 export type Pending = {
   id: string
+  space_id: string
+  // The space's name.
   space: string
+  account_id: string
+  // The account's address.
   account: string
   from: string
   to: string[]
@@ -150,7 +173,21 @@ export type ActivityEntry = {
   detail: string
 }
 
-export type User = { id: string; email: string; admin: boolean; created_at?: Time }
+// A person who can sign in (GET /api/users, admins only). The limits keep one person from using up a shared
+// installation: 0 means no limit.
+export type User = {
+  id: string
+  email: string
+  admin: boolean
+  language: string
+  created_at: Time
+  max_accounts: number
+  max_spaces: number
+  max_accesses: number
+}
+
+// A change of a person; fields left out stay as they are.
+export type UserUpdate = Partial<Pick<User, 'admin' | 'max_accounts' | 'max_spaces' | 'max_accesses'>>
 
 export type ConsentRequest = {
   client_name: string

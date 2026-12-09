@@ -215,25 +215,25 @@ func validAccount(in AccountInput) (store.Account, error) {
 	if acc.Name == "" {
 		acc.Name = acc.Address
 	}
-	if acc.DisplayName, err = shortText(in.DisplayName, "display name", folderLen, true); err != nil {
+	if acc.DisplayName, err = shortText(in.DisplayName, "display_name", folderLen, true); err != nil {
 		return acc, err
 	}
-	if acc.IMAP, err = validEndpoint(in.IMAP, "IMAP server", acc.Address); err != nil {
+	if acc.IMAP, err = validEndpoint(in.IMAP, "imap", acc.Address); err != nil {
 		return acc, err
 	}
-	if acc.SMTP, err = validEndpoint(in.SMTP, "SMTP server", acc.IMAP.User); err != nil {
+	if acc.SMTP, err = validEndpoint(in.SMTP, "smtp", acc.IMAP.User); err != nil {
 		return acc, err
 	}
-	if acc.IMAP.Pin, err = validPin(in.Pins.IMAP, "IMAP server"); err != nil {
+	if acc.IMAP.Pin, err = validPin(in.Pins.IMAP, "imap"); err != nil {
 		return acc, err
 	}
-	if acc.SMTP.Pin, err = validPin(in.Pins.SMTP, "SMTP server"); err != nil {
+	if acc.SMTP.Pin, err = validPin(in.Pins.SMTP, "smtp"); err != nil {
 		return acc, err
 	}
-	if acc.DAV.CalendarURL, err = validDAVURL(in.DAV.CalendarURL, "calendar address"); err != nil {
+	if acc.DAV.CalendarURL, err = validDAVURL(in.DAV.CalendarURL, "calendar_url"); err != nil {
 		return acc, err
 	}
-	if acc.DAV.ContactsURL, err = validDAVURL(in.DAV.ContactsURL, "contacts address"); err != nil {
+	if acc.DAV.ContactsURL, err = validDAVURL(in.DAV.ContactsURL, "contacts_url"); err != nil {
 		return acc, err
 	}
 	if acc.DAV.CalendarURL != "" || acc.DAV.ContactsURL != "" {
@@ -242,9 +242,9 @@ func validAccount(in AccountInput) (store.Account, error) {
 			acc.DAV.User = acc.IMAP.User
 		}
 		if len(acc.DAV.User) > 320 || strings.ContainsAny(acc.DAV.User, "\r\n\x00") {
-			return acc, coded(Invalid, "user_invalid", "{field}: the user name is not valid", "field", "calendars and contacts")
+			return acc, coded(Invalid, "user_invalid", "{field}: the user name is not valid", "field", "dav")
 		}
-		if acc.DAV.Pin, err = validPin(in.Pins.DAV, "calendars and contacts"); err != nil {
+		if acc.DAV.Pin, err = validPin(in.Pins.DAV, "dav"); err != nil {
 			return acc, err
 		}
 	}
@@ -259,7 +259,7 @@ func validAccount(in AccountInput) (store.Account, error) {
 		dst  *string
 		v    string
 		what string
-	}{{&acc.SentFolder, in.SentFolder, "sent folder"}, {&acc.DraftsFolder, in.DraftsFolder, "drafts folder"}, {&acc.TrashFolder, in.TrashFolder, "trash folder"}} {
+	}{{&acc.SentFolder, in.SentFolder, "sent_folder"}, {&acc.DraftsFolder, in.DraftsFolder, "drafts_folder"}, {&acc.TrashFolder, in.TrashFolder, "trash_folder"}} {
 		if *f.dst, err = shortText(f.v, f.what, folderLen, true); err != nil {
 			return acc, err
 		}
@@ -274,7 +274,7 @@ func validAccount(in AccountInput) (store.Account, error) {
 		if err != nil {
 			return acc, err
 		}
-		name, err := shortText(id.DisplayName, "display name", folderLen, true)
+		name, err := shortText(id.DisplayName, "display_name", folderLen, true)
 		if err != nil {
 			return acc, err
 		}
@@ -341,7 +341,7 @@ func (s *Service) sealPasswords(ub *secrets.UserBox, acc *store.Account, old *st
 	case old == nil || old.SecretIMAP == "" || pw.IMAP != nil:
 		return errPasswordNeeded
 	case old.IMAP.Host != acc.IMAP.Host || old.IMAP.User != acc.IMAP.User:
-		return errPasswordForNewServer("the IMAP server")
+		return errPasswordForNewServer("imap")
 	default:
 		acc.SecretIMAP = old.SecretIMAP
 	}
@@ -373,10 +373,10 @@ func (s *Service) sealPasswords(ub *secrets.UserBox, acc *store.Account, old *st
 		smtpMoved = old.SMTP.Host != acc.SMTP.Host || old.SMTP.User != acc.SMTP.User
 		davMoved = davHost(old.DAV) != davHost(acc.DAV) && davHost(acc.DAV) != ""
 	}
-	if acc.SecretSMTP, err = other(pw.SMTP, secrets.KindSMTP, oldSMTP, smtpMoved, "the SMTP server"); err != nil {
+	if acc.SecretSMTP, err = other(pw.SMTP, secrets.KindSMTP, oldSMTP, smtpMoved, "smtp"); err != nil {
 		return err
 	}
-	if acc.SecretDAV, err = other(pw.DAV, secrets.KindDAV, oldDAV, davMoved, "the calendar or contacts address"); err != nil {
+	if acc.SecretDAV, err = other(pw.DAV, secrets.KindDAV, oldDAV, davMoved, "dav"); err != nil {
 		return err
 	}
 	return nil

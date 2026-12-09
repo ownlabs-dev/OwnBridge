@@ -39,7 +39,7 @@ export function NewSpacePage() {
       navigate('spaces', space.id)
     } catch (caught) {
       if (caught instanceof ApiError && caught.code.startsWith('slug_')) setErrors({ slug: errorMessage(caught) })
-      else if (caught instanceof ApiError && caught.code === 'space_name_needed') setErrors({ name: errorMessage(caught) })
+      else if (caught instanceof ApiError && caught.code === 'field_required') setErrors({ name: errorMessage(caught) })
       else setErrors({ form: errorMessage(caught) })
     }
   }

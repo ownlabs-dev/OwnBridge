@@ -20,7 +20,8 @@ function args(message: string): string[] {
   return [...out].sort()
 }
 
-// The lists hold every code the server sends, with its English text (the backend keeps them in step).
+// The lists hold every code the server sends, with its English text: internal/control's TestServerTexts writes
+// them from the backend's code (go test ./internal/control -run TestServerTexts -update-texts).
 describe.each([
   ['the web API errors', apiTexts as Record<string, string>, API_ERRORS],
   ['the connection tests', checkTexts as Record<string, string>, CHECK_TEXTS],
@@ -48,8 +49,12 @@ describe('serverText', () => {
 
   it('words a known code in the chosen language, with its values', () => {
     setCurrentIntl('de', toMessages(de as Catalog))
-    expect(serverText(API_ERRORS, 'slug_taken', { slug: 'team' }, 'English')).toBe('Der Adressteil „team“ ist schon vergeben.')
-    expect(checkText('auth_failed', 'English')).toBe('Der Server hat den Benutzernamen oder das Passwort nicht angenommen.')
+    expect(serverText(API_ERRORS, 'slug_reserved', { slug: 'api' }, 'English')).toBe('„api“ ist reserviert. Wähle einen anderen Adressteil.')
+    // The field an error is about is worded too; one the web doesn't know stays as the server names it.
+    expect(serverText(API_ERRORS, 'port_invalid', { field: 'imap' }, 'English')).toBe('Posteingangsserver: Der Port muss zwischen 1 und 65535 liegen.')
+    expect(serverText(API_ERRORS, 'field_required', { field: 'colour' }, 'English')).toBe('colour: Das muss ausgefüllt sein.')
+    expect(serverText(API_ERRORS, 'limit_reached', { what: 'spaces', max: '3' }, 'English')).toBe('Du hast dein Limit für Bereiche erreicht (3). Bitte einen Admin, es zu erhöhen.')
+    expect(checkText('auth', 'English')).toBe('Der Server hat den Benutzernamen oder das Passwort nicht angenommen.')
   })
 
   it("keeps the server's text for a code it doesn't know", () => {

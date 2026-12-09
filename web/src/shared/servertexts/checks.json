@@ -1,16 +1,14 @@
 {
-  "auth_failed": "the server refused the user name or password",
-  "cert_changed": "the server shows another certificate than the one you trusted",
-  "cert_expired": "the server's certificate has expired",
-  "cert_name": "the server's certificate is not valid for this server name",
-  "cert_untrusted": "the server's certificate is not signed by a known authority",
+  "auth": "the server did not accept the user name or password",
+  "blocked_address": "the server is in a private or local network, which OwnBridge may not connect to",
+  "cert_pin_mismatch": "the server shows another certificate than the one you trusted",
+  "cert_untrusted": "the server's certificate is not valid for this server name or not signed by a known authority",
+  "connect": "no connection to the server could be made, or it broke off",
   "dns": "the server name could not be found",
-  "not_found": "nothing was found at this address",
-  "private_address": "the server is in a private network, which OwnBridge may not connect to",
+  "not_found": "no calendars or address books were found at this address",
   "protocol": "the server did not answer like a mail, calendar or contacts server",
-  "refused": "the server refused the connection",
+  "starttls_missing": "the server does not offer a secure connection on this port",
   "timeout": "the server did not answer in time",
-  "tls_failed": "a secure connection could not be set up",
-  "tls_missing": "the server does not offer a secure connection",
-  "unknown": "the connection failed"
+  "tls": "a secure connection could not be set up",
+  "too_large": "the server sent more than OwnBridge accepts"
 }

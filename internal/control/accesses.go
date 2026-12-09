@@ -98,7 +98,7 @@ func (s *Service) CreateAccess(ctx context.Context, a Actor, spaceID string, in 
 	if err != nil {
 		return NewAccess{}, err
 	}
-	name, err := shortText(in.Name, "name of the access (the program that uses it)", nameLen, false)
+	name, err := shortText(in.Name, "name", nameLen, false)
 	if err != nil {
 		return NewAccess{}, err
 	}
@@ -174,7 +174,7 @@ func (s *Service) CreateOAuthAccess(ctx context.Context, userID, spaceID, client
 	if userID == "" || grantID == "" {
 		return AccessView{}, errorf(Invalid, "an OAuth connection needs a user and a grant")
 	}
-	name, err := shortText(clientName, "name of the program", nameLen, true)
+	name, err := shortText(clientName, "client_name", nameLen, true)
 	if err != nil || name == "" {
 		name = "Program"
 	}

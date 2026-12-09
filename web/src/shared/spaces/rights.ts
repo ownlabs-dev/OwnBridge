@@ -9,8 +9,12 @@ export type SendMode = 'off' | SendPolicy
 export const SEND_MODES: SendMode[] = ['off', 'allowlist', 'anyone']
 export const LEVELS: Level[] = ['none', 'read', 'write']
 
-// The rights an account gets when it is added to a space: reading only.
-export function readOnlyRights(account: { id: string; address: string }): SpaceAccount {
+// An account as the rights editor needs it: calendars and contacts only where the account has them.
+export type RightsAccount = { id: string; address: string; dav?: { calendar_url: string; contacts_url: string } }
+
+// The rights an account gets when it is added to a space: reading only (calendars and contacts where it has them,
+// as the server does).
+export function readOnlyRights(account: RightsAccount): SpaceAccount {
   return {
     account_id: account.id,
     address: account.address,
@@ -20,8 +24,8 @@ export function readOnlyRights(account: { id: string; address: string }): SpaceA
     send_policy: 'allowlist',
     confirm: true,
     allowed_recipients: [],
-    calendar: 'read',
-    contacts: 'read',
+    calendar: account.dav && !account.dav.calendar_url ? 'none' : 'read',
+    contacts: account.dav && !account.dav.contacts_url ? 'none' : 'read',
   }
 }
 
@@ -86,18 +90,18 @@ export function problemsOf(row: SpaceAccount): RightsProblem[] {
 
 // The accounts of a space after one was added (read only) or removed. The default account follows: the first
 // account becomes it when there was none, and removing the default one picks the next.
-export type Draft = { accounts: SpaceAccount[]; default_account_id: string | null }
+export type Draft = { accounts: SpaceAccount[]; default_account_id: string }
 
-export function withAccount(draft: Draft, account: { id: string; address: string }): Draft {
+export function withAccount(draft: Draft, account: RightsAccount): Draft {
   if (draft.accounts.some((row) => row.account_id === account.id)) return draft
   const accounts = [...draft.accounts, readOnlyRights(account)]
-  return { accounts, default_account_id: draft.default_account_id ?? account.id }
+  return { accounts, default_account_id: draft.default_account_id || account.id }
 }
 
 export function withoutAccount(draft: Draft, accountId: string): Draft {
   const accounts = draft.accounts.filter((row) => row.account_id !== accountId)
   const keep = draft.default_account_id !== accountId && accounts.some((row) => row.account_id === draft.default_account_id)
-  return { accounts, default_account_id: keep ? draft.default_account_id : (accounts[0]?.account_id ?? null) }
+  return { accounts, default_account_id: keep ? draft.default_account_id : (accounts[0]?.account_id ?? '') }
 }
 
 export function withRow(draft: Draft, row: SpaceAccount): Draft {
@@ -175,7 +179,8 @@ export function commandName(name: string): string {
 
 const FOLD: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' }
 
-// The address part of a space from its name: lower-case letters, digits and dashes ("Büro & Team" → "buero-team").
+// The address part of a space from its name: lower-case letters, digits and dashes ("Büro & Team" → "buero-team"),
+// at most 40 like the server allows.
 export function slugify(name: string): string {
   return name
     .toLowerCase()
@@ -184,6 +189,6 @@ export function slugify(name: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 48)
+    .slice(0, 40)
     .replace(/-+$/, '')
 }

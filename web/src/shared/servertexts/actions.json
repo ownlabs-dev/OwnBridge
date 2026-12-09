@@ -1,0 +1,20 @@
+[
+  "access.create",
+  "access.delete",
+  "account.create",
+  "account.delete",
+  "account.update",
+  "pending.discard",
+  "pending.queue",
+  "pending.send",
+  "session.create",
+  "setup",
+  "space.create",
+  "space.delete",
+  "space.update",
+  "user.create",
+  "user.delete",
+  "user.password",
+  "user.password-reset",
+  "user.update"
+]

@@ -179,6 +179,7 @@ func (s *Service) recordFor(ctx context.Context, userID, actor, action, target, 
 
 // Activity is one entry of the activity log.
 type Activity struct {
+	ID     string    `json:"id"`
 	At     time.Time `json:"at"`
 	Actor  string    `json:"actor"`
 	Action string    `json:"action"`
@@ -201,7 +202,7 @@ func (s *Service) Activities(ctx context.Context, a Actor, limit int) ([]Activit
 	}
 	out := make([]Activity, len(list))
 	for i, e := range list {
-		out[i] = Activity{At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Detail: e.Detail}
+		out[i] = Activity{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Detail: e.Detail}
 	}
 	return out, nil
 }

@@ -143,7 +143,7 @@ export function pinOf(part: TestPart): keyof Pins {
 
 // A result that waits for the person to trust the server's certificate.
 export function needsTrust(result: TestResult | undefined): boolean {
-  return Boolean(result && !result.ok && (result.code === 'cert_untrusted' || result.code === 'cert_changed') && result.cert?.fingerprint)
+  return Boolean(result && !result.ok && (result.code === 'cert_untrusted' || result.code === 'cert_pin_mismatch') && result.cert?.fingerprint)
 }
 
 // The parts of a test, in the order they are shown; calendars and contacts only when they were tested.

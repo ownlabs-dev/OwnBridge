@@ -1,9 +1,15 @@
 {
+  "+/0/g9": {
+    "defaultMessage": "Ein Konto ist zweimal im Bereich."
+  },
   "+0Kbyh": {
     "defaultMessage": "Startpasswort"
   },
   "+9JS15": {
     "defaultMessage": "(kein Betreff)"
+  },
+  "+B4+ge": {
+    "defaultMessage": "Diese Wahl der Empfänger ist unbekannt."
   },
   "+eWvBB": {
     "defaultMessage": "Verschlüsselt nach dem Verbinden"
@@ -17,17 +23,11 @@
   "+zktO0": {
     "defaultMessage": "Kontakte ändern"
   },
-  "/5WTQ3": {
-    "defaultMessage": "Zu viele Anfragen. Versuch es gleich noch einmal."
-  },
   "/9r8/f": {
     "defaultMessage": "{email} löschen?"
   },
   "/KDsD/": {
     "defaultMessage": "Admin: verwaltet auch Personen"
-  },
-  "/iqtM4": {
-    "defaultMessage": "„{host}“ ist kein gültiger Servername."
   },
   "/t5zlh": {
     "defaultMessage": "Wartende Nachrichten"
@@ -38,6 +38,9 @@
   "0+qqPY": {
     "defaultMessage": "Ein Bereich fasst Konten für KI-Programme zusammen. Er bekommt eine eigene Adresse, und die Programme sehen nur diese Konten."
   },
+  "07p8PN": {
+    "defaultMessage": "Es gibt schon jemanden mit dieser Adresse."
+  },
   "0PjtDK": {
     "defaultMessage": "Adresse von {name}"
   },
@@ -46,6 +49,9 @@
   },
   "0ah2ud": {
     "defaultMessage": "Bereich"
+  },
+  "0ngApu": {
+    "defaultMessage": "Die Konten im eigenen Bereich eines Kontos lassen sich nicht ändern, nur die Rechte."
   },
   "0qlNPe": {
     "defaultMessage": "Erstellt am <time>{when}</time>"
@@ -56,17 +62,23 @@
   "10vdPy": {
     "defaultMessage": "Standardkonto"
   },
-  "1F0PQY": {
-    "defaultMessage": "Der Einrichtungscode stimmt nicht."
-  },
   "1X8shN": {
     "defaultMessage": "Adresse der Kontakte"
   },
   "1q60zw": {
     "defaultMessage": "Diesen Bereich gibt es nicht mehr."
   },
+  "1zvHV2": {
+    "defaultMessage": "Es kam keine Verbindung zum Server zustande, oder sie ist abgebrochen. Prüf den Servernamen und den Port."
+  },
   "20hsZW": {
     "defaultMessage": "Lesen dürfen Programme immer. Wähle, was sie hier sonst noch dürfen."
+  },
+  "2FpjXN": {
+    "defaultMessage": "Höchstens so viele Bereiche"
+  },
+  "2OAyCI": {
+    "defaultMessage": "Die Anfrage ist größer als 1 MB."
   },
   "2bMVTP": {
     "defaultMessage": "Bereich anlegen"
@@ -80,14 +92,14 @@
   "38ht0Y": {
     "defaultMessage": "Nach einem Jahr"
   },
-  "3B0jTd": {
-    "defaultMessage": "Das Zertifikat des Servers ist abgelaufen."
-  },
   "3SkHJi": {
     "defaultMessage": "Das Konto bekommt außerdem eine eigene Adresse für KI-Programme; du findest sie auf seiner Seite."
   },
   "3YdYUd": {
     "defaultMessage": "Gib das Passwort des Mailkontos ein."
+  },
+  "3cZjfv": {
+    "defaultMessage": "Der Einrichtungscode stimmt nicht. Du findest ihn im Protokoll des Servers."
   },
   "3kJE8G": {
     "defaultMessage": "Etwas ist schiefgegangen. Versuch es noch einmal."
@@ -95,8 +107,14 @@
   "3r8j8m": {
     "defaultMessage": "Weitere Adressen, von denen dieses Konto senden darf, etwa Aliase, die dein Anbieter eingerichtet hat. Programme können sie als Absender wählen."
   },
+  "3vhjc7": {
+    "defaultMessage": "„{language}“ ist keine Sprache, die OwnBridge spricht."
+  },
   "47FYwb": {
     "defaultMessage": "Abbrechen"
+  },
+  "48sAJL": {
+    "defaultMessage": "Eine wartende Nachricht verworfen"
   },
   "4A2ZQb": {
     "defaultMessage": "OwnBridge ist nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal."
@@ -116,6 +134,9 @@
   "4S241U": {
     "defaultMessage": "Kontakte"
   },
+  "4kfHKu": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: „{host}“ ist kein Servername."
+  },
   "4l6vz1": {
     "defaultMessage": "Kopieren"
   },
@@ -124,9 +145,6 @@
   },
   "5ImbDC": {
     "defaultMessage": "Kein Senden"
-  },
-  "5evRWR": {
-    "defaultMessage": "Der Server hat nicht wie ein Mail-, Kalender- oder Kontaktserver geantwortet. Prüf Servernamen und Port."
   },
   "5faJi3": {
     "defaultMessage": "Darf auch Personen hinzufügen und löschen."
@@ -152,17 +170,17 @@
   "6ggZLE": {
     "defaultMessage": "Der Server zum Senden von Mails, in der Hilfe deines Anbieters oft smtp.…"
   },
-  "6pCsTl": {
-    "defaultMessage": "Das Konto {address} ist nicht in diesem Bereich."
-  },
   "77MbQy": {
     "defaultMessage": "Angemeldet"
   },
   "7gaB+7": {
     "defaultMessage": "Gib dein Passwort ein."
   },
-  "8IlGFA": {
-    "defaultMessage": "Der Server liegt in einem privaten Netz, mit dem OwnBridge sich nicht verbinden darf."
+  "8JILTo": {
+    "defaultMessage": "Ein Programm getrennt oder einen Zugangsschlüssel gelöscht"
+  },
+  "8L8Y/s": {
+    "defaultMessage": "Eine wartende Nachricht gesendet"
   },
   "8Tlt49": {
     "defaultMessage": "Hinzufügen",
@@ -177,9 +195,6 @@
   "8r8Gzr": {
     "defaultMessage": "Gib dein jetziges Passwort ein."
   },
-  "8z5+Ce": {
-    "defaultMessage": "Verwende mindestens {min} Zeichen."
-  },
   "90/LjV": {
     "defaultMessage": "{count, plural, one {# Nachricht wartet} other {# Nachrichten warten}}"
   },
@@ -192,11 +207,17 @@
   "9L0LD1": {
     "defaultMessage": "Kalender ändern"
   },
-  "9Q0xDK": {
-    "defaultMessage": "Ein Zugangsschlüssel kann zwischen 1 und {max} Tagen gelten."
+  "9TYJ4x": {
+    "defaultMessage": "Höchstens {limits}"
   },
   "9WRlF4": {
     "defaultMessage": "Senden"
+  },
+  "9aFvQO": {
+    "defaultMessage": "Du kannst deine eigene Rolle nicht ändern. Bitte einen anderen Admin darum."
+  },
+  "9i3s24": {
+    "defaultMessage": "Dieser Zugang ist abgelaufen. Leg in OwnBridge einen neuen an."
   },
   "9tpvO8": {
     "defaultMessage": "Alles, was der Bereich erlaubt"
@@ -213,9 +234,6 @@
   "AXZCIi": {
     "defaultMessage": "Verbindungstest"
   },
-  "B2jP7R": {
-    "defaultMessage": "Es gibt schon jemanden mit der Adresse {email}."
-  },
   "B75kmi": {
     "defaultMessage": "Programme dürfen diese Konten zunächst nur lesen. Weitere Rechte wählst du auf der Seite des Bereichs."
   },
@@ -229,12 +247,18 @@
   "BQBkUw": {
     "defaultMessage": "Nur an erlaubte Empfänger"
   },
+  "BQjQMn": {
+    "defaultMessage": "{count, plural, one {# Konto} other {# Konten}}"
+  },
+  "BV/EM0": {
+    "defaultMessage": "Unter dieser Adresse wurden keine Kalender oder Adressbücher gefunden."
+  },
   "BWkHKu": {
     "defaultMessage": "{field} anzeigen",
     "description": "Button that reveals a password field; field is its label (lower case in English)"
   },
-  "Bd6V6Q": {
-    "defaultMessage": "OwnBridge darf sich nicht mit {host} verbinden: Die Adresse liegt in einem privaten Netz."
+  "BkIrZe": {
+    "defaultMessage": "Der Server hat nicht wie ein Mail-, Kalender- oder Kontakteserver geantwortet. Prüf den Servernamen und den Port."
   },
   "C2CIgC": {
     "defaultMessage": "Senden"
@@ -249,6 +273,9 @@
     "defaultMessage": "Gesetzt",
     "description": "A password is stored"
   },
+  "CBesea": {
+    "defaultMessage": "Diese Wahl für Kopien gesendeter Mail ist unbekannt."
+  },
   "CDExU4": {
     "defaultMessage": "Entfernen",
     "description": "Removes a sender address from the list"
@@ -262,8 +289,8 @@
   "Cb5VYt": {
     "defaultMessage": "Das Programm nennt sich <b>{name}</b> ({site}). Dieser Name wird nicht geprüft."
   },
-  "CjXIVN": {
-    "defaultMessage": "Unter dieser Adresse wurde nichts gefunden."
+  "CqKFyV": {
+    "defaultMessage": "Diese Nachricht konnte nicht geöffnet werden und wurde entfernt."
   },
   "CsMM2O": {
     "defaultMessage": "Adresse der Kalender"
@@ -283,6 +310,9 @@
   "DoPpsg": {
     "defaultMessage": "OwnBridge ist schon eingerichtet. Melde dich stattdessen an."
   },
+  "E/wkWH": {
+    "defaultMessage": "Ein Konto kann höchstens {max} weitere Adressen haben."
+  },
   "ELaKBC": {
     "defaultMessage": "Nutze höchstens {count} Zeichen."
   },
@@ -291,6 +321,12 @@
   },
   "EPl4w7": {
     "defaultMessage": "Auf dem Server ist etwas schiefgegangen. Versuch es gleich noch einmal."
+  },
+  "EUu5ga": {
+    "defaultMessage": "Es gibt schon jemanden mit der Adresse {address}."
+  },
+  "EWo6ka": {
+    "defaultMessage": "Der Anfrage fehlt die Kopfzeile {header}. Lade die Seite neu."
   },
   "EjlUYu": {
     "defaultMessage": "Lege das erste Konto zum Anmelden an. Der einmalige Einrichtungscode wurde beim Start von OwnBridge ins Protokoll geschrieben: Du findest ihn neben <code>setup_code</code>."
@@ -317,6 +353,12 @@
   "G9EXH4": {
     "defaultMessage": "Bereich {name} löschen?"
   },
+  "GEnZTs": {
+    "defaultMessage": "Das Passwort muss zwischen {min} und {max} Zeichen lang sein."
+  },
+  "GNblny": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Der Benutzername ist nicht gültig."
+  },
   "GcPFLS": {
     "defaultMessage": "Arbeit"
   },
@@ -331,9 +373,6 @@
   },
   "GrnZDN": {
     "defaultMessage": "Gespeichert."
-  },
-  "H//kT7": {
-    "defaultMessage": "„{address}“ ist keine gültige E-Mail-Adresse."
   },
   "H6ZU6N": {
     "defaultMessage": "Die Bereiche konnten nicht geladen werden"
@@ -351,14 +390,8 @@
   "HQdI1r": {
     "defaultMessage": "Die Seite konnte nicht geöffnet werden"
   },
-  "HWkajf": {
-    "defaultMessage": "Ein verbundenes Programm entfernt"
-  },
   "I5vglN": {
     "defaultMessage": "Wenn dein Anbieter App-Passwörter anbietet, nimm eines, das du nur für OwnBridge anlegst."
-  },
-  "IAp2Xq": {
-    "defaultMessage": "Das Zertifikat des Servers gilt nicht für diesen Servernamen. Prüf den Servernamen."
   },
   "ICM8HD": {
     "defaultMessage": "Claude Code auf meinem Laptop"
@@ -375,9 +408,6 @@
   },
   "IQmsSS": {
     "defaultMessage": "Was es darf"
-  },
-  "IR3mYf": {
-    "defaultMessage": "Die Konten dieses Bereichs lassen sich nicht ändern."
   },
   "ImWy7I": {
     "defaultMessage": "Bereich löschen"
@@ -400,11 +430,17 @@
   "JNE3xg": {
     "defaultMessage": "Diese Adresse steht schon auf der Liste."
   },
-  "JVc+Zj": {
-    "defaultMessage": "Eine Nachricht gesendet"
-  },
   "JfG49w": {
     "defaultMessage": "Öffnen"
+  },
+  "Jo2keW": {
+    "defaultMessage": "Ein Zugangsschlüssel kann nach 1 bis {max} Tagen ablaufen oder nie."
+  },
+  "K/JSDv": {
+    "defaultMessage": "„{slug}“ kann nicht in einer Adresse stehen. Nimm 1 bis 40 Kleinbuchstaben, Ziffern und Bindestriche."
+  },
+  "K/P6lV": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}} wurde geändert: Gib das Passwort noch einmal ein."
   },
   "KA49cr": {
     "defaultMessage": "Wird dir und KI-Programmen angezeigt, etwa „Arbeit“ oder „Familie“."
@@ -412,14 +448,11 @@
   "KBgMdD": {
     "defaultMessage": "Seit {when}"
   },
-  "KCWDFZ": {
-    "defaultMessage": "Diese Person gibt es nicht mehr."
+  "KGHujS": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Der Fingerabdruck des Zertifikats muss 64 Hexadezimalzeichen haben."
   },
   "KNhOms": {
     "defaultMessage": "funktioniert"
-  },
-  "KT568v": {
-    "defaultMessage": "Der Adressteil „{slug}“ ist schon vergeben."
   },
   "KgHfPv": {
     "defaultMessage": "Hauptadresse"
@@ -429,6 +462,9 @@
   },
   "L/QYEd": {
     "defaultMessage": "Seiten"
+  },
+  "L3Z1ig": {
+    "defaultMessage": "Dieses Konto hat keine Kalender und Kontakte."
   },
   "L44TI7": {
     "defaultMessage": "Hört auf zu funktionieren"
@@ -529,8 +565,11 @@
   "NZImJ2": {
     "defaultMessage": "Zugangsschlüssel"
   },
-  "O4NK7b": {
-    "defaultMessage": "Gib dem Konto einen Namen."
+  "NdcMOj": {
+    "defaultMessage": "„{address}“ ist keine gültige E-Mail-Adresse."
+  },
+  "NdfaiC": {
+    "defaultMessage": "{email} ändern"
   },
   "O7iLHi": {
     "defaultMessage": "Ob Nachrichten, die Programme senden, auch im Gesendet-Ordner des Kontos landen."
@@ -559,11 +598,14 @@
   "PbaFbb": {
     "defaultMessage": "Einen Bereich gelöscht"
   },
+  "PfW4AI": {
+    "defaultMessage": "Kein Limit"
+  },
   "PhrX8g": {
     "defaultMessage": "Diesen Zugang gibt es nicht mehr."
   },
-  "Pr1lfz": {
-    "defaultMessage": "Das Standardkonto muss eines der Konten des Bereichs sein."
+  "PpCC39": {
+    "defaultMessage": "Der Server bietet auf diesem Port keine sichere Verbindung an, deshalb schickt OwnBridge ihm dein Passwort nicht."
   },
   "Py189G": {
     "defaultMessage": "Sicherheit"
@@ -573,6 +615,9 @@
   },
   "QRccCM": {
     "defaultMessage": "Seite nicht gefunden"
+  },
+  "Qqka/U": {
+    "defaultMessage": "Ein Programm verbunden oder einen Zugangsschlüssel angelegt"
   },
   "QtGX6t": {
     "defaultMessage": "Noch nicht genutzt"
@@ -592,6 +637,9 @@
   "RfRb5z": {
     "defaultMessage": "hat ein Problem"
   },
+  "RfrRyv": {
+    "defaultMessage": "Verbindungen zu Mailservern sind auf diesem Server nicht verfügbar."
+  },
   "Rs1CKV": {
     "defaultMessage": "Angemeldet als {email}"
   },
@@ -604,11 +652,20 @@
   "SF/NW9": {
     "defaultMessage": "Die Aktivität konnte nicht geladen werden"
   },
+  "SFZojz": {
+    "defaultMessage": "{count, plural, one {# Programm oder Schlüssel} other {# Programme oder Schlüssel}}"
+  },
+  "SMsel7": {
+    "defaultMessage": "Eine Nachricht braucht einen Absender und mindestens einen Empfänger."
+  },
   "SQ32ZW": {
     "defaultMessage": "Dein Passwort wurde geändert."
   },
   "SQJto2": {
     "defaultMessage": "Anmelden"
+  },
+  "SdzQV6": {
+    "defaultMessage": "Für {address} wurden keine Einstellungen gefunden. Gib sie von Hand ein."
   },
   "Sf+rqc": {
     "defaultMessage": "{name} wurde gelöscht."
@@ -634,17 +691,29 @@
   "TBbRgq": {
     "defaultMessage": "Für {domain} wurden keine Einstellungen gefunden. Trag sie aus den Hilfeseiten deines Anbieters ein."
   },
+  "TTToFW": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Das muss ausgefüllt sein."
+  },
   "TU6sP4": {
     "defaultMessage": "„{subject}“ geht von {from} an {recipients}."
   },
+  "TU8My/": {
+    "defaultMessage": "Ändern"
+  },
   "Tep46M": {
     "defaultMessage": "Ein Programm verbinden"
+  },
+  "TgAfmE": {
+    "defaultMessage": "Dieser Bereich hat keine Konten."
   },
   "Tpy00S": {
     "defaultMessage": "Personen"
   },
   "U5vKbh": {
     "defaultMessage": "Namen anzeigen"
+  },
+  "UAWn6o": {
+    "defaultMessage": "Das Passwort ist zu lang oder enthält Zeilenumbrüche."
   },
   "UEw/iF": {
     "defaultMessage": "Person löschen"
@@ -664,6 +733,9 @@
   },
   "V+bxnL": {
     "defaultMessage": "Die verbundenen Programme konnten nicht geladen werden"
+  },
+  "V41NDL": {
+    "defaultMessage": "Auf einem Server, den sich mehrere teilen, verhindern Limits, dass eine Person alles aufbraucht."
   },
   "VTJ7P2": {
     "defaultMessage": "Getestet am {when}"
@@ -701,14 +773,20 @@
   "Wluf5S": {
     "defaultMessage": "Die Nachricht „{subject}“ wird nicht gesendet, sondern gelöscht. Das Programm, das sie geschrieben hat, erfährt davon nichts."
   },
+  "WxQ+sk": {
+    "defaultMessage": "Ein gespeichertes Passwort konnte nicht geöffnet werden. Gib es noch einmal ein."
+  },
   "X0fJos": {
     "defaultMessage": "Lass das leer, um das gespeicherte Passwort zu behalten."
   },
+  "X0ha1a": {
+    "defaultMessage": "Änderungen speichern"
+  },
+  "XBgQux": {
+    "defaultMessage": "Die Änderungen für {email} wurden gespeichert."
+  },
   "XFFN6P": {
     "defaultMessage": "Passwort vergessen? Wer Zugriff auf den Server hat, kann mit <code>ownbridge admin reset-password</code> ein neues setzen."
-  },
-  "XN2KqI": {
-    "defaultMessage": "Der Server hat die Verbindung abgelehnt. Prüf den Port."
   },
   "XYkq4n": {
     "defaultMessage": "Genutzt"
@@ -725,9 +803,6 @@
   "YHfBy4": {
     "defaultMessage": "Deine Konten"
   },
-  "YHzj5R": {
-    "defaultMessage": "Ein Programm verbunden"
-  },
   "YI38M0": {
     "defaultMessage": "Ein Konto zu diesem Bereich hinzufügen"
   },
@@ -737,17 +812,14 @@
   "Ye/aHI": {
     "defaultMessage": "Gib dem Programm diese Adresse und lass es den Schlüssel bei jeder Anfrage in dieser Kopfzeile mitschicken:"
   },
-  "YiEYYb": {
-    "defaultMessage": "Einen Zugangsschlüssel angelegt"
-  },
-  "YvEk0e": {
-    "defaultMessage": "„{pattern}“ ist weder eine Adresse noch eine Domain wie @example.com."
-  },
   "YyuI3W": {
     "defaultMessage": "Nur lesen · {count, plural, =0 {keine verbundenen Programme} one {# verbundenes Programm} other {# verbundene Programme}}"
   },
   "Z1CDQy": {
     "defaultMessage": "Deine E-Mail-Adresse"
+  },
+  "ZBUUoh": {
+    "defaultMessage": "Die Liste der erlaubten Empfänger kann höchstens {max} Einträge haben."
   },
   "ZMoczs": {
     "defaultMessage": "Bereiche"
@@ -758,11 +830,17 @@
   "ZZR3z6": {
     "defaultMessage": "Noch keine Bereiche"
   },
+  "ZdZRYQ": {
+    "defaultMessage": "„{pattern}“ ist weder eine E-Mail-Adresse noch eine Domain wie @example.com."
+  },
   "ZdpPBI": {
     "defaultMessage": "In der Hilfe deines Anbieters heißt sie vielleicht CalDAV-Adresse."
   },
   "ZgqzEf": {
     "defaultMessage": "Gib „{name}“ ein, um zu bestätigen"
+  },
+  "ZmbEE7": {
+    "defaultMessage": "Das Passwort wurde auf dem Server zurückgesetzt"
   },
   "ZmlNQ3": {
     "defaultMessage": "Aktivität"
@@ -782,6 +860,9 @@
   "ZwsBI1": {
     "defaultMessage": "Du hast noch keine Konten. Du kannst sie später zum Bereich hinzufügen."
   },
+  "Zx15g1": {
+    "defaultMessage": "Leer heißt kein Limit. Was die Person schon hat, bleibt; nur Neues wird dann abgelehnt."
+  },
   "a+DStx": {
     "defaultMessage": "Rechte unter dieser Adresse"
   },
@@ -793,6 +874,9 @@
   },
   "aEJJQd": {
     "defaultMessage": "Mail"
+  },
+  "aFC7DZ": {
+    "defaultMessage": "Dieser Zugangsschlüssel ist nicht gültig. Vielleicht wurde er gelöscht."
   },
   "aG1alM": {
     "defaultMessage": "Vielleicht wurde das Konto gelöscht."
@@ -809,6 +893,9 @@
   "adThp5": {
     "defaultMessage": "Neueste"
   },
+  "ajOQav": {
+    "defaultMessage": "Dieser Bereich lässt sich nicht löschen. Lösch stattdessen das Konto, oder behalte „Alle Konten“."
+  },
   "angwak": {
     "defaultMessage": "{name} trennen?"
   },
@@ -820,6 +907,9 @@
   },
   "b/ccab": {
     "defaultMessage": "Geschrieben am {when}"
+  },
+  "b1t/gz": {
+    "defaultMessage": "Dieses Programm darf in {mailbox} nicht: {right}."
   },
   "b3q+Sg": {
     "defaultMessage": "Ein Konto hinzugefügt"
@@ -834,15 +924,15 @@
     "defaultMessage": "Löschen",
     "description": "Deletes an access key"
   },
-  "bdmi+t": {
-    "defaultMessage": "Eine Nachricht verworfen"
-  },
   "bwyCGh": {
     "defaultMessage": "Diese Anfrage kann nicht beantwortet werden"
   },
   "by0c2j": {
     "defaultMessage": "Keine",
     "description": "Calendars or contacts: no access"
+  },
+  "c+BS+e": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Der Port muss zwischen 1 und 65535 liegen."
   },
   "c5Tq/F": {
     "defaultMessage": "Legt jede gesendete Nachricht in den Gesendet-Ordner."
@@ -865,6 +955,9 @@
   "cbi+JX": {
     "defaultMessage": "Erlaubte Empfänger"
   },
+  "cwMJeo": {
+    "defaultMessage": "Diese Anfrage ist hier nicht möglich."
+  },
   "cyR7Kh": {
     "defaultMessage": "Zurück"
   },
@@ -875,8 +968,17 @@
     "defaultMessage": "Löschen",
     "description": "Deletes a person"
   },
+  "dBccUG": {
+    "defaultMessage": "Gib eine ganze Zahl bis {max, number} ein, oder lass das Feld leer für kein Limit."
+  },
+  "dLoaxU": {
+    "defaultMessage": "Dieses Recht für Kalender oder Kontakte ist unbekannt."
+  },
   "dboqdM": {
     "defaultMessage": "Zugangsschlüssel anlegen"
+  },
+  "dbvS1q": {
+    "defaultMessage": "Programme dürfen die Mail dieses Kontos in 24 Stunden an höchstens {max} Empfänger außerhalb der erlaubten Empfänger senden. Diese Nachricht ginge darüber hinaus, deshalb wurde nichts gesendet."
   },
   "df+qN2": {
     "defaultMessage": "Mehr",
@@ -902,6 +1004,9 @@
   },
   "eHQ3dV": {
     "defaultMessage": "Kalender und Kontakte nutzen"
+  },
+  "eRWC6m": {
+    "defaultMessage": "„{slug}“ ist reserviert. Wähle einen anderen Adressteil."
   },
   "eSbZiA": {
     "defaultMessage": "Zuletzt genutzt am <time>{when}</time>"
@@ -970,6 +1075,9 @@
   "hTa51M": {
     "defaultMessage": "Die Adresse funktioniert für kein verbundenes Programm mehr. Die Konten bleiben."
   },
+  "hdLs2Z": {
+    "defaultMessage": "Der Verbindungstest konnte nicht laufen. Versuch es noch einmal."
+  },
   "heQRrf": {
     "defaultMessage": "Nicht genutzt"
   },
@@ -978,6 +1086,9 @@
   },
   "hhn4HI": {
     "defaultMessage": "Die Einstellungen werden gesucht …"
+  },
+  "hpUZ9G": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: höchstens {max} Zeichen, ohne Zeilenumbrüche."
   },
   "htvX+Z": {
     "defaultMessage": "Ablehnen"
@@ -1025,20 +1136,35 @@
   "j+12+F": {
     "defaultMessage": "Programme, die mit diesen Bereichen verbunden sind, dürfen dieses Konto lesen. Mehr erlaubst du auf der Seite des jeweiligen Bereichs."
   },
+  "j5jwF3": {
+    "defaultMessage": "Ein anderer Bereich nutzt diesen Adressteil schon. Wähle einen anderen."
+  },
   "jHYDsc": {
     "defaultMessage": "Mails lesen"
   },
   "jVW1sD": {
     "defaultMessage": "Eigene Adresse für KI-Programme"
   },
+  "jm7pLi": {
+    "defaultMessage": "Bitte melde dich an."
+  },
   "jqcoth": {
     "defaultMessage": "OwnBridge wurde vielleicht inzwischen aktualisiert. Lade die Seite neu, um mit der aktuellen Version weiterzumachen."
+  },
+  "jr6ypo": {
+    "defaultMessage": "Das Zertifikat des Servers gilt nicht für diesen Servernamen oder ist nicht von einer bekannten Stelle unterschrieben."
   },
   "jw/ARJ": {
     "defaultMessage": "Mit einem Schlüssel kann ein Programm diesen Bereich nutzen. Es darf nur, was der Bereich erlaubt, oder weniger."
   },
   "jx4Zxs": {
     "defaultMessage": "Noch ist nichts passiert"
+  },
+  "k0KcBp": {
+    "defaultMessage": "Deine Sitzung ist abgelaufen. Melde dich wieder an."
+  },
+  "k1OdPB": {
+    "defaultMessage": "Die Anfrage konnte nicht gelesen werden. Sie sollte so aussehen: {example}."
   },
   "k6+psK": {
     "defaultMessage": "Verbinde ein Mailkonto, das du schon hast, damit KI-Programme über OwnBridge damit arbeiten können."
@@ -1048,6 +1174,9 @@
   },
   "kH/ULe": {
     "defaultMessage": "Kalender"
+  },
+  "kHFUmu": {
+    "defaultMessage": "Anfragen von anderen Websites sind nicht erlaubt."
   },
   "kIW/Ua": {
     "defaultMessage": "E-Mail-Adresse"
@@ -1070,14 +1199,14 @@
   "kia9Mr": {
     "defaultMessage": "Nachricht verwerfen"
   },
-  "kkfo6+": {
-    "defaultMessage": "„{port}“ ist kein gültiger Port."
-  },
   "ksGHda": {
     "defaultMessage": "KI-Programme, die mit diesem Bereich verbunden sind, können die Konten unten nutzen, so weit du es erlaubst."
   },
   "kwcnHK": {
     "defaultMessage": "Die Nachricht wurde gesendet."
+  },
+  "l1XUu9": {
+    "defaultMessage": "Du hast dein Limit für {what, select, accounts {Konten} spaces {Bereiche} accesses {verbundene Programme und Zugangsschlüssel} other {{what}}} erreicht ({max}). Bitte einen Admin, es zu erhöhen."
   },
   "l5raf3": {
     "defaultMessage": "Nachrichten markieren, verschieben und löschen; Ordner anlegen, umbenennen und löschen."
@@ -1085,14 +1214,14 @@
   "lKv8ex": {
     "defaultMessage": "Standard"
   },
+  "lS9hzU": {
+    "defaultMessage": "Die Nachricht ist zu groß."
+  },
   "lTgRf3": {
     "defaultMessage": "Seiten von {title}"
   },
   "lUQQeQ": {
     "defaultMessage": "Entwürfe schreiben"
-  },
-  "lbpe3v": {
-    "defaultMessage": "Abgemeldet"
   },
   "lfSiFo": {
     "defaultMessage": "Diese Nachricht senden?"
@@ -1105,9 +1234,6 @@
   },
   "ltDk7/": {
     "defaultMessage": "Die Datei ist zu groß."
-  },
-  "ltWAx2": {
-    "defaultMessage": "Dieser Bereich lässt sich nicht löschen."
   },
   "m5DfQ/": {
     "defaultMessage": "Die Nachricht wurde verworfen."
@@ -1127,8 +1253,14 @@
   "n2xAJp": {
     "defaultMessage": "Was passiert"
   },
+  "n6TPPf": {
+    "defaultMessage": "Der Mailserver hat die Nachricht nicht angenommen. Sie wartet weiter; versuch es später noch einmal."
+  },
   "nFXP1b": {
     "defaultMessage": "Problem"
+  },
+  "nVM+nO": {
+    "defaultMessage": "Die E-Mail-Adresse oder das Passwort ist falsch."
   },
   "nWN7Bc": {
     "defaultMessage": "Jeder Bereich hat eine eigene Adresse für KI-Programme und legt fest, was sie mit seinen Konten tun dürfen."
@@ -1139,20 +1271,23 @@
   "nrDToC": {
     "defaultMessage": "Der Server zum Empfangen von Mails, in der Hilfe deines Anbieters oft imap.…"
   },
+  "ny3jA8": {
+    "defaultMessage": "Höchstens so viele verbundene Programme und Zugangsschlüssel"
+  },
+  "o2g1IU": {
+    "defaultMessage": "Zu viele Fehlversuche. Warte ein paar Minuten und versuch es dann noch einmal."
+  },
   "o6G+OT": {
     "defaultMessage": "Das Ende der Adresse des Bereichs für KI-Programme: Kleinbuchstaben, Ziffern und Bindestriche."
   },
   "o7nzDs": {
     "defaultMessage": "Benutzername"
   },
-  "oHLyh9": {
-    "defaultMessage": "Das Zertifikat des Servers ist von keiner bekannten Stelle unterschrieben."
+  "oI7y74": {
+    "defaultMessage": "Ein Programm hat eine Nachricht geschrieben, die auf dich wartet"
   },
   "oM3yjO": {
     "defaultMessage": "Navigation öffnen"
-  },
-  "obiI1o": {
-    "defaultMessage": "„{slug}“ kann nicht in einer Adresse stehen. Verwende Kleinbuchstaben, Ziffern und Bindestriche."
   },
   "opwSEd": {
     "defaultMessage": "{area}, {count}",
@@ -1160,6 +1295,9 @@
   },
   "p6BcVu": {
     "defaultMessage": "Zu den Bereichen"
+  },
+  "pN1trm": {
+    "defaultMessage": "Senden ist auf diesem Server nicht verfügbar."
   },
   "pO9slx": {
     "defaultMessage": "Nutze mindestens {count} Zeichen."
@@ -1169,6 +1307,9 @@
   },
   "pRwy7B": {
     "defaultMessage": "Der Zugangsschlüssel {name} wurde gelöscht."
+  },
+  "proHb6": {
+    "defaultMessage": "Höchstens so viele Konten"
   },
   "q3UfTb": {
     "defaultMessage": "Führ das in einem Terminal aus:"
@@ -1227,11 +1368,17 @@
   "sFMK25": {
     "defaultMessage": "Wird hinzugefügt …"
   },
+  "sFz+dJ": {
+    "defaultMessage": "„{mailbox}“ ist kein Konto dieses Bereichs."
+  },
   "sJOQwf": {
     "defaultMessage": "In der Hilfe deines Anbieters heißt sie vielleicht CardDAV-Adresse."
   },
-  "sbRm22": {
-    "defaultMessage": "Gib dem Zugangsschlüssel einen Namen."
+  "sdGZkU": {
+    "defaultMessage": "Programme per Anmeldung zu verbinden ist noch nicht möglich."
+  },
+  "sdPw9F": {
+    "defaultMessage": "Der Server liegt in einem privaten oder lokalen Netz, mit dem OwnBridge sich nicht verbinden darf."
   },
   "sh+/Oc": {
     "defaultMessage": "Wer sich anmelden kann"
@@ -1239,14 +1386,20 @@
   "skocz6": {
     "defaultMessage": "Absendername"
   },
-  "sy6bdj": {
-    "defaultMessage": "Du kannst dich nicht selbst löschen."
+  "spjAXB": {
+    "defaultMessage": "Ein Limit muss zwischen 0 (kein Limit) und {max} liegen."
   },
   "t8/QGS": {
     "defaultMessage": "Noch sind keine Programme verbunden"
   },
+  "tJhlC7": {
+    "defaultMessage": "OwnBridge kennt diese Anfrage nicht. Lade die Seite neu."
+  },
   "tP9L+H": {
     "defaultMessage": "Zugangsschlüssel"
+  },
+  "tjjb3z": {
+    "defaultMessage": "Rolle oder Limits einer Person geändert"
   },
   "tkxbUt": {
     "defaultMessage": "Auf dieser Seite ist etwas schiefgegangen"
@@ -1256,6 +1409,15 @@
   },
   "uROha2": {
     "defaultMessage": "Gib das Passwort noch einmal ein."
+  },
+  "uXiso4": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Die Adresse muss mit https:// beginnen."
+  },
+  "upyPc+": {
+    "defaultMessage": "Keine Limits"
+  },
+  "uqhS36": {
+    "defaultMessage": "Du kannst dich nicht selbst löschen. Bitte einen anderen Admin darum."
   },
   "uxmOIh": {
     "defaultMessage": "Dein Name als Absender"
@@ -1320,6 +1482,9 @@
   "wzY17t": {
     "defaultMessage": "Von Anfang an verschlüsselt"
   },
+  "x3RvmY": {
+    "defaultMessage": "Das können nur Admins."
+  },
   "xBLpg3": {
     "defaultMessage": "Dieses Konto gibt es nicht"
   },
@@ -1329,11 +1494,11 @@
   "xEeFRN": {
     "defaultMessage": "Einen Bereich geändert"
   },
+  "xWVfRb": {
+    "defaultMessage": "{field, select, name {Name} client_name {Name des Programms} display_name {Absendername} sent_folder {Ordner für Gesendetes} drafts_folder {Ordner für Entwürfe} trash_folder {Papierkorb} imap {Posteingangsserver} smtp {Postausgangsserver} calendar_url {Kalenderadresse} contacts_url {Kontakteadresse} dav {Kalender und Kontakte} domain {Domain} other {{field}}}: Diese Art der Sicherheit ist unbekannt."
+  },
   "xXbJso": {
     "defaultMessage": "Abmelden"
-  },
-  "xdvv3R": {
-    "defaultMessage": "Der Server bietet keine sichere Verbindung an, deshalb schickt OwnBridge ihm dein Passwort nicht."
   },
   "xfi6sG": {
     "defaultMessage": "Vor dem Senden fragen"
@@ -1378,6 +1543,9 @@
   "yaK5+i": {
     "defaultMessage": "Noch nicht getestet"
   },
+  "yjyNvP": {
+    "defaultMessage": "{count, plural, one {# Bereich} other {# Bereiche}}"
+  },
   "ym8xRM": {
     "defaultMessage": "Das Programm kann lesen, aber keine Entwürfe schreiben, nichts ordnen und nichts senden."
   },
@@ -1393,11 +1561,11 @@
   "z9CeGg": {
     "defaultMessage": "Eine Person hinzugefügt"
   },
+  "zCsm9W": {
+    "defaultMessage": "Der Server hat mehr gesendet, als OwnBridge annimmt."
+  },
   "zI4VpE": {
     "defaultMessage": "Zur Startseite"
-  },
-  "zS+NTZ": {
-    "defaultMessage": "Eine Nachricht zum Nachfragen zurückgelegt"
   },
   "zVtKal": {
     "defaultMessage": "{count, plural, =0 {Keine verbundenen Programme} one {# verbundenes Programm} other {# verbundene Programme}}"
@@ -1413,8 +1581,5 @@
   },
   "zs7foP": {
     "defaultMessage": "Jedes Konto"
-  },
-  "zx0cbE": {
-    "defaultMessage": "Die Nachricht konnte nicht gesendet werden: {detail}"
   }
 }

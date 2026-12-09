@@ -246,43 +246,69 @@ calls per account (`429` with `Retry-After`).
 
 ## Web API (`internal/api`)
 
-JSON, errors as `{"error": "<English text>", "code": "<stable code>", "params": {…}}`.
-Changing requests need the session cookie and `X-Ownbridge-Request: 1`.
+JSON; times are RFC 3339 text. Errors are
+`{"error": "<English text>", "code": "<stable code>", "params": {…}}`: the
+web words every code in the person's language with the params (`{name}` in
+the English text) and keeps the English text for a code it does not know.
+A `field` param is the input's JSON name (`name`, `display_name`, `imap`,
+`smtp`, `dav`, `calendar_url`, …), never English words. A test in
+`internal/control` (`TestServerTexts`) writes every code with its English
+text to `web/src/shared/servertexts/api.json`, the connection test's codes
+(`internal/remote`'s `Code*`) to `checks.json` and the activity log's
+actions to `actions.json`; the web's tests check its catalogs cover exactly
+those. Changing requests need the session cookie and
+`X-Ownbridge-Request: 1`. A `PATCH` lays the fields given over what is
+stored; a list given (`identities`, `accounts`) replaces the whole list.
+Not signed in: `401`; someone else's thing: `404`.
 
 ```
 GET    /api/setup                         {needed: bool}
-POST   /api/setup                         {code, email, password} → session
-POST   /api/auth/signin                   {email, password} ; POST /api/auth/signout
-GET    /api/me                            {id, email, admin, language} ; PATCH {language}
-POST   /api/me/password                   {current, new}
+POST   /api/setup                         {code, email, password} → 201 user, and the session cookie
+POST   /api/auth/signin                   {email, password} → user, and the session cookie ; POST /api/auth/signout → 204
+GET    /api/me                            {id, email, admin, language} ; PATCH {language} → the same
+POST   /api/me/password                   {current, new} → 204 (other sessions end)
+       Passwords of people: 10 to 200 characters (control and web check the same).
 
-GET    /api/users  (admin)                ; POST {email, password, admin} ; DELETE /api/users/{id}
-PATCH  /api/users/{id} (admin)           {admin?, max_accounts?, max_spaces?, max_accesses?}  (limits on a shared installation)
+GET    /api/users  (admin)                [user] ; POST {email, password, admin} → 201 user ; DELETE /api/users/{id} → 204
+       user = {id, email, admin, language, created_at, max_accounts, max_spaces, max_accesses}
+PATCH  /api/users/{id} (admin)           {admin?, max_accounts?, max_spaces?, max_accesses?} → user
+                                          (limits on a shared installation, 0 = no limit; not one's own role)
 GET    /healthz                           200 "ok" when the database answers (no sign-in)
 
 POST   /api/autodetect                    {address} → {imap:{host,port,tls}, smtp:{…}, caldav_url, carddav_url, source}
-POST   /api/accounts/test                 {account fields + passwords, or id to reuse stored passwords} →
+                                          (404 settings_not_found when nothing is found)
+POST   /api/accounts/test                 {account fields + passwords}, or {id, changed fields…} to test a stored
+                                          account with its stored passwords (laid over it like PATCH) →
                                           {imap: testResult, smtp: testResult, caldav?: testResult, carddav?: testResult}
-       testResult = {ok, code, detail, cert:{fingerprint, trusted, subject, not_after}?, folders?:n}
-GET    /api/accounts                      [{id, name, address, display_name, imap:{host,port,tls,user,pinned}, smtp:{…},
-                                            dav:{calendar_url, contacts_url, user, pinned}, has:{imap,smtp,dav}, sent_copy,
-                                            identities:[{address,display_name}], checked_at, check_code, space_slug}]
-POST   /api/accounts                      {… fields, passwords: {imap, smtp?, dav?}, pins, spaces: [space ids to add it to]} → account
-GET    /api/accounts/{id} ; PATCH /api/accounts/{id} (passwords optional) ; DELETE /api/accounts/{id}
+       testResult = {ok, code ("" when ok), detail, cert:{fingerprint, trusted, subject, not_after}?, folders?:n}
+       With id, the first failed code is kept as the account's check_code ("" = fine) with checked_at.
+GET    /api/accounts                      [account]
+       account = {id, name, address, display_name, imap:{host,port,tls,user,pinned,pin}, smtp:{…},
+                  dav:{calendar_url, contacts_url, user, pinned, pin}, has:{imap,smtp,dav}, sent_copy,
+                  sent_folder, drafts_folder, trash_folder, identities:[{address,display_name}], created_at,
+                  checked_at, check_code, space_id, space_slug, space_url}   (space_* = the account's own space)
+POST   /api/accounts                      {… fields, passwords: {imap, smtp?, dav?}, pins, spaces: [space ids to add it to]} → 201 account
+GET    /api/accounts/{id} ; PATCH /api/accounts/{id} (passwords optional) ; DELETE /api/accounts/{id} → 204
 
-GET    /api/spaces                        [{id, name, slug, kind, url, default_account_id, accounts:[spaceAccount], accesses: n}]
+GET    /api/spaces                        [space] of kind all and custom (an account's own space: GET /api/spaces/{space_id})
+       space = {id, name, slug, kind, url, default_account_id ("" without accounts), account_id? (kind account),
+                accounts:[spaceAccount], accesses: n, created_at}
        spaceAccount = {account_id, address, drafts, organise, send, send_policy, confirm, allowed_recipients:[…], calendar, contacts}
-POST   /api/spaces                        {name, slug?, accounts:[spaceAccount]} ; GET/PATCH/DELETE /api/spaces/{id}
-                                          (kind all/account: no delete; account space: accounts fixed)
+POST   /api/spaces                        {name, slug?, default_account_id?, accounts:[spaceAccount]} → 201 space
+GET/PATCH/DELETE /api/spaces/{id}         (kind all/account: no delete; account space: accounts fixed, rights change)
 
-GET    /api/spaces/{id}/accesses          [{id, name, kind, read_only, no_send, created_at, last_used_at, expires_at, client_name?}]
-POST   /api/spaces/{id}/accesses          {name, read_only, no_send, expires_in_days?} → {access, token} (token only here)
-DELETE /api/accesses/{id}
+GET    /api/spaces/{id}/accesses          [{id, space_id, name, kind, read_only, no_send, created_at, last_used_at,
+                                            expires_at, expired, client_name?}]
+POST   /api/spaces/{id}/accesses          {name, read_only, no_send, expires_in_days?} → 201 {access, token} (token only here)
+DELETE /api/accesses/{id} → 204
 
-GET    /api/pending                       [{id, space, account, from, to[], cc[], subject, preview, created_at, expires_at}]
-POST   /api/pending/{id}/send ; POST /api/pending/{id}/discard
+GET    /api/pending                       [{id, space_id, space, account_id, account, from, to[], cc[], subject, preview,
+                                            created_at, expires_at}]   (space: its name; account: its address)
+POST   /api/pending/{id}/send ; POST /api/pending/{id}/discard → 204
 
-GET    /api/activity?limit=
+GET    /api/activity?limit=               [{id, at, actor, action, target, detail}] newest first (limit ≤ 500, default 100)
+       action: setup, session.create, user.create|update|delete|password|password-reset, account.create|update|delete,
+               space.create|update|delete, access.create|delete, pending.queue|send|discard
 
 GET    /api/oauth/requests/{id}           consent: {client_name, client_uri, space:{name, accounts}, redirect_host}
 POST   /api/oauth/requests/{id}           {approve: bool, read_only, no_send} → {redirect}

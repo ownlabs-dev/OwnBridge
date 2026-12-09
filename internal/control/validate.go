@@ -82,6 +82,10 @@ func slugFromName(name string) string {
 
 // shortText checks a name people type: trimmed, 1 to max characters, no
 // control characters. what names the field in the error.
+//
+// what (and the field of the other checks here) is the input's JSON name
+// ("name", "display_name", "imap", "calendar_url", …), a stable value the
+// web words in the person's language (the error's "field" param).
 func shortText(v, what string, maxLen int, optional bool) (string, error) {
 	v = strings.TrimSpace(v)
 	if v == "" {

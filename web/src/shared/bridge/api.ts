@@ -11,8 +11,10 @@ import type {
   Space,
   SpaceAccount,
   SpaceInput,
+  TestInput,
   TestResults,
   User,
+  UserUpdate,
 } from './types.ts'
 
 // Loaders and changes of OwnBridge's web API, with the query keys that belong to them: one key always means
@@ -40,8 +42,8 @@ export const updateAccount = (id: string, input: Partial<AccountInput>) =>
   request<Account>(`/accounts/${seg(id)}`, { method: 'PATCH', body: input })
 export const deleteAccount = (id: string) => request<void>(`/accounts/${seg(id)}`, { method: 'DELETE' })
 export const detectSettings = (address: string) => request<Detected>('/autodetect', { method: 'POST', body: { address }, changesNoData: true })
-// Tests a connection: with the fields of a form, or with id to use the stored passwords of an account.
-export const testAccount = (input: Partial<AccountInput> & { id?: string }) =>
+// Tests a connection: with the fields of a form, or with id (and what changed) to test a stored account.
+export const testAccount = (input: TestInput) =>
   request<TestResults>('/accounts/test', { method: 'POST', body: input, changesNoData: true })
 
 export const listSpaces = () => request<Space[]>('/spaces')
@@ -65,6 +67,7 @@ export const listActivity = (limit: number) => request<ActivityEntry[]>(`/activi
 export const listUsers = () => request<User[]>('/users')
 export const createUser = (input: { email: string; password: string; admin: boolean }) =>
   request<User>('/users', { method: 'POST', body: input })
+export const updateUser = (id: string, input: UserUpdate) => request<User>(`/users/${seg(id)}`, { method: 'PATCH', body: input })
 export const deleteUser = (id: string) => request<void>(`/users/${seg(id)}`, { method: 'DELETE' })
 
 export const getConsent = (id: string) => request<ConsentRequest>(`/oauth/requests/${seg(id)}`)

@@ -75,7 +75,8 @@ func (r TestReport) firstFailure() string {
 	for _, t := range []*TestResult{&r.IMAP, &r.SMTP, r.CalDAV, r.CardDAV} {
 		if t != nil && !t.OK {
 			if t.Code == "" {
-				return "failed"
+				// internal/remote's code for an answer it did not expect.
+				return "protocol"
 			}
 			return t.Code
 		}

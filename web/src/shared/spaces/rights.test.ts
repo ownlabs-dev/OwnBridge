@@ -41,6 +41,11 @@ describe('a newly added account', () => {
     expect(readOnly(row)).toBe(true)
     expect(rightKeys(row)).toEqual(['read', 'calendar_read', 'contacts_read'])
   })
+
+  it('reads calendars and contacts only where the account has them', () => {
+    const row = readOnlyRights({ ...ann, dav: { calendar_url: 'https://dav.example.com/cal/', contacts_url: '' } })
+    expect(rightKeys(row)).toEqual(['read', 'calendar_read'])
+  })
 })
 
 describe('sending', () => {
@@ -113,7 +118,7 @@ describe('allowed recipients', () => {
 
 describe('the accounts of a space', () => {
   it('get a default account with the first one added', () => {
-    const one = withAccount({ accounts: [], default_account_id: null }, ann)
+    const one = withAccount({ accounts: [], default_account_id: '' }, ann)
     expect(one.default_account_id).toBe('a1')
     const two = withAccount(one, bob)
     expect(two.accounts.map((row) => row.account_id)).toEqual(['a1', 'b2'])
@@ -122,14 +127,14 @@ describe('the accounts of a space', () => {
   })
 
   it('pick another default account when the default one is removed', () => {
-    const draft = withAccount(withAccount({ accounts: [], default_account_id: null }, ann), bob)
+    const draft = withAccount(withAccount({ accounts: [], default_account_id: '' }, ann), bob)
     expect(withoutAccount(draft, 'a1')).toMatchObject({ default_account_id: 'b2' })
     expect(withoutAccount(draft, 'b2')).toMatchObject({ default_account_id: 'a1' })
-    expect(withoutAccount(withoutAccount(draft, 'a1'), 'b2')).toEqual({ accounts: [], default_account_id: null })
+    expect(withoutAccount(withoutAccount(draft, 'a1'), 'b2')).toEqual({ accounts: [], default_account_id: '' })
   })
 
   it('know when something was changed', () => {
-    const saved = withAccount({ accounts: [], default_account_id: null }, ann)
+    const saved = withAccount({ accounts: [], default_account_id: '' }, ann)
     expect(changed(saved, saved)).toBe(false)
     const edited = withRow(saved, { ...saved.accounts[0], drafts: true })
     expect(changed(saved, edited)).toBe(true)
@@ -161,7 +166,7 @@ describe('names for addresses and commands', () => {
     expect(slugify('Büro & Team')).toBe('buero-team')
     expect(slugify('  Café Zürich ')).toBe('cafe-zuerich')
     expect(slugify('***')).toBe('')
-    expect(slugify('a'.repeat(60)).length).toBe(48)
+    expect(slugify('a'.repeat(60)).length).toBe(40)
   })
 
   it('make a program name for the command line', () => {

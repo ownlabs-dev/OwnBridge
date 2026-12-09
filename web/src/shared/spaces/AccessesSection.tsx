@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { errorMessage } from '../api/index.ts'
 import { ADD } from '../areas/index.ts'
 import { accessesKey, createAccess, deleteAccess, listAccesses, type Access, type NewAccess, type Space } from '../bridge/index.ts'
-import { formatDate, isPast, isoTimestamp } from '../format/index.ts'
+import { formatDate, isoTimestamp } from '../format/index.ts'
 import { FormattedMessage, t } from '../i18n/index.ts'
 import { useMutation, useQuery, wentThrough } from '../query/index.ts'
 import { EmptyState, ErrorState, LoadingState, Section, StatusBadge } from '../ui/index.ts'
@@ -63,7 +63,7 @@ export function AccessesSection({ space }: { space: Space }) {
               <div className="record-main">
                 <h3 className="record-title">
                   {programName(access)}
-                  {access.expires_at && isPast(access.expires_at) ? <StatusBadge tone="warning">{t({ defaultMessage: 'Expired' })}</StatusBadge> : null}
+                  {access.expired ? <StatusBadge tone="warning">{t({ defaultMessage: 'Expired' })}</StatusBadge> : null}
                 </h3>
                 <ul className="record-facts">
                   <li>{access.kind === 'oauth' ? t({ defaultMessage: 'Signed in by itself' }) : t({ defaultMessage: 'Access key' })}</li>
@@ -84,7 +84,7 @@ export function AccessesSection({ space }: { space: Space }) {
                       t({ defaultMessage: 'Not used yet' })
                     )}
                   </li>
-                  {access.expires_at && !isPast(access.expires_at) ? <li>{t({ defaultMessage: 'Works until {when}' }, { when: formatDate(access.expires_at) })}</li> : null}
+                  {access.expires_at && !access.expired ? <li>{t({ defaultMessage: 'Works until {when}' }, { when: formatDate(access.expires_at) })}</li> : null}
                 </ul>
               </div>
               <div className="record-actions">

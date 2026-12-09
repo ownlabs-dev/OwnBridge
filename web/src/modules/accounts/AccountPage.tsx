@@ -10,10 +10,11 @@ import {
   accountKey,
   deleteAccount,
   getAccount,
+  getSpace,
+  spaceKey,
   testAccount,
   updateAccount,
   useAccounts,
-  useSpaces,
   type Account,
   type AccountInput,
   type Identity,
@@ -375,13 +376,14 @@ function SentCopySection({ account }: { account: Account }) {
 
 // The account's own space: its address for AI programs, the rights there and the programs connected to it.
 function AccountSpace({ account }: { account: Account }) {
-  const spaces = useSpaces()
+  const id = account.space_id
+  const own = useQuery({ queryKey: spaceKey(id), queryFn: () => getSpace(id), enabled: id !== '' })
   const accounts = useAccounts()
-  if (spaces.status === 'pending' || accounts.status === 'pending') return <LoadingState />
-  if (spaces.status === 'error') return <ErrorState message={errorMessage(spaces.error)} onRetry={() => spaces.refetch()} />
+  if (!id) return null
+  if (own.status === 'pending' || accounts.status === 'pending') return <LoadingState />
+  if (own.status === 'error') return <ErrorState message={errorMessage(own.error)} onRetry={() => own.refetch()} />
   if (accounts.status === 'error') return <ErrorState message={errorMessage(accounts.error)} onRetry={() => accounts.refetch()} />
-  const space = spaces.data.find((candidate) => candidate.kind === 'account' && candidate.slug === account.space_slug)
-  if (!space) return null
+  const space = own.data
   return (
     <>
       <Section
