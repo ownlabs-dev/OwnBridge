@@ -60,9 +60,24 @@ type SharedMailbox struct {
 	// Folders are the folders that can be opened, INBOX first, then by
 	// name.
 	Folders []SharedFolder
-	// Rights are what is granted in at least one of the folders; check a
-	// folder's own Rights before acting in it.
+	// Rights are what is granted in at least one of the folders (for
+	// display); check a folder's own Rights before acting in it, and use
+	// Access for what the mailbox as a whole allows.
 	Rights Rights
+}
+
+// Access is the mailbox's rights in OwnMail's terms, from its folders'
+// own rights: "read" when at least one folder can be read, "write" only
+// when at least one folder allows all of "write" by itself (rights
+// granted in different folders do not add up).
+func (m SharedMailbox) Access() []string {
+	var out []string
+	for _, f := range m.Folders {
+		if a := f.Rights.Access(); len(a) > len(out) {
+			out = a
+		}
+	}
+	return out
 }
 
 // SharedList is what SharedMailboxes found.

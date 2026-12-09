@@ -125,7 +125,7 @@ func dial(ctx context.Context, guard netguard.Policy, creds remote.Creds) (*Clie
 	if err := creds.Validate(); err != nil {
 		return nil, remote.Fail(remote.CodeProtocol, err.Error())
 	}
-	secrets := []string{creds.Password, creds.Username}
+	secrets := signInSecrets(creds)
 	cctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 
@@ -218,6 +218,26 @@ func (c *Client) setConn(conn io.ReadWriter) {
 	c.w = bufio.NewWriterSize(conn, 4096)
 }
 
+// signInSecrets are what is removed from every error text: the password
+// and user name, and how they are sent when signing in (base64: the PLAIN
+// response, the LOGIN user name and password), in case a server repeats
+// them.
+func signInSecrets(creds remote.Creds) []string {
+	b64 := base64.StdEncoding.EncodeToString
+	out := []string{creds.Password, creds.Username, b64([]byte(plainResponse(creds)))}
+	for _, s := range []string{creds.Username, creds.Password} {
+		if s != "" {
+			out = append(out, b64([]byte(s)))
+		}
+	}
+	return out
+}
+
+// plainResponse is the SASL PLAIN response (RFC 4616) for creds.
+func plainResponse(creds remote.Creds) string {
+	return "\x00" + creds.Username + "\x00" + creds.Password
+}
+
 // authenticate signs in with PLAIN, or LOGIN when only that is offered.
 // The connection is TLS here, always.
 func (c *Client) authenticate(caps Caps, creds remote.Creds) *remote.Error {
@@ -232,7 +252,7 @@ func (c *Client) authenticate(caps Caps, creds remote.Creds) *remote.Error {
 	c.lc.Allow(ControlBytes)
 	switch {
 	case has("PLAIN"):
-		resp := base64.StdEncoding.EncodeToString([]byte("\x00" + creds.Username + "\x00" + creds.Password))
+		resp := base64.StdEncoding.EncodeToString([]byte(plainResponse(creds)))
 		if err := c.send(`AUTHENTICATE "PLAIN" ` + quote(resp)); err != nil {
 			return c.ioErr(err)
 		}

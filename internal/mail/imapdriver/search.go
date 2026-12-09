@@ -114,17 +114,19 @@ func (s *Service) Search(ctx context.Context, a *mail.Account, q mail.Query) (ma
 	}
 	page := mail.Page{Messages: []mail.Summary{}}
 	err = s.with(ctx, a, func(x *session) error {
-		fl, err := x.list(ctx)
-		if err != nil {
-			return err
-		}
-		folders := fl.selectable()
+		var folders []folderInfo
 		if q.Folder != "" {
-			f, err := fl.find(q.Folder)
+			f, err := x.findFolder(ctx, q.Folder)
 			if err != nil {
 				return err
 			}
 			folders = []folderInfo{f}
+		} else {
+			fl, err := x.listAll(ctx)
+			if err != nil {
+				return err
+			}
+			folders = fl.selectable()
 		}
 		start := 0
 		if cur != nil {

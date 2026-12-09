@@ -604,6 +604,19 @@ func TestDovecotSharedQuotaOutOfOffice(t *testing.T) {
 		if !strings.Contains(str(msg["text"]), "Shared with alice.") {
 			t.Fatalf("get_message = %v", msg)
 		}
+		// bob's Projects is read only for alice (MYRIGHTS "lrs"): OwnBridge
+		// refuses a copy into it, and alice's message stays where it is.
+		mine, _ := m.call("search_messages", map[string]any{"folder": "INBOX", "subject": "quota " + run})
+		oms := list(mine["messages"])
+		if len(oms) != 1 {
+			t.Fatalf("alice's message = %v", mine)
+		}
+		if msg := m.fail("copy_messages", map[string]any{"ids": []string{str(obj(oms[0])["id"])}, "folder": "shared/" + bob + "/Projects"}); !strings.Contains(msg, "does not allow") {
+			t.Fatalf("copy into a read-only shared folder: %q", msg)
+		}
+		if res, _ := m.call("search_messages", map[string]any{"folder": "shared/" + bob + "/Projects"}); len(list(res["messages"])) != 0 {
+			t.Fatalf("bob's Projects = %v", res)
+		}
 	})
 
 	t.Run("out-of-office reply over ManageSieve", func(t *testing.T) {

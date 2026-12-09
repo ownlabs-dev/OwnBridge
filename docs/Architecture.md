@@ -176,8 +176,10 @@ shared mailboxes from the IMAP server (QUOTA; NAMESPACE and ACL).
 The connection test (`bridge.Remote`) finds the capabilities: for IMAP
 accounts quota (`QUOTA`) and shared mailboxes (`ACL` and `NAMESPACE`) from
 the IMAP server and the out-of-office reply from ManageSieve with the
-`vacation` extension (`Remote.Sieve`); for JMAP accounts all of them from
-the JMAP session (`Remote.JMAP`). Settings lookup reports a JMAP server
+`vacation` extension (`Remote.Sieve`); for JMAP accounts the out-of-office
+reply and quota from the JMAP session (`Remote.JMAP`). Shared mailboxes are
+not offered for JMAP accounts yet: the session's further accounts cannot be
+reached through the account's folders. Settings lookup reports a JMAP server
 found at `/.well-known/jmap` (`Remote.DiscoverJMAP`).
 
 ### Mail tools (OwnMail compatible)
@@ -260,6 +262,7 @@ accountRow         ID, UserID(ref users cascade index), Name, Address, DisplayNa
                    CreatedAt, CheckedAt(*), CheckCode (last test result code, "" = fine),
                    Protocol ("imap"|"jmap"; "" in older rows = "imap"),
                    JMAPURL (session address, "" = none), JMAPPin, SecretJMAP (sealed; "" = same as IMAP; signs in as IMAPUser),
+                   JMAPToken bool (the JMAP server takes only an access token made at the provider; for the web interface),
                    SieveHost, SievePort, SievePin (ManageSieve; "" and 0 = IMAP host, port 4190; IMAPUser and the IMAP password),
                    Capabilities (names from the last test, space separated: out_of_office quota shared sender_identities cross_folder_sort)
 identityRow        ID, AccountID(ref accounts cascade index), Address, DisplayName
@@ -373,8 +376,9 @@ PATCH  /api/users/{id} (admin)           {admin?, max_accounts?, max_spaces?, ma
                                           (limits on a shared installation, 0 = no limit; not one's own role)
 GET    /healthz                           200 "ok" when the database answers (no sign-in)
 
-POST   /api/autodetect                    {address} → {imap:{host,port,tls}, smtp:{…}, caldav_url, carddav_url, jmap_url, source}
-                                          (jmap_url "" when the domain announces no JMAP server)
+POST   /api/autodetect                    {address} → {imap:{host,port,tls}, smtp:{…}, caldav_url, carddav_url, jmap_url, jmap_token, jmap_token_url, source}
+                                          (jmap_url "" when the domain announces no JMAP server; jmap_token: it takes
+                                          only an API token made at the provider, jmap_token_url the page for it or "")
                                           (404 settings_not_found when nothing is found)
 POST   /api/accounts/test                 {account fields + passwords}, or {id, changed fields…} to test a stored
                                           account with its stored passwords (laid over it like PATCH) →
@@ -382,18 +386,22 @@ POST   /api/accounts/test                 {account fields + passwords}, or {id, 
                                            jmap?: testResult, sieve?: testResult, capabilities}
        testResult = {ok, code ("" when ok), detail, cert:{fingerprint, trusted, subject, not_after}?, folders?:n}
        capabilities = {out_of_office, quota, shared, sender_identities, cross_folder_sort} (bools)
-       With id, the first failed code is kept as the account's check_code ("" = fine) with checked_at, and the
-       capabilities with the account. The out-of-office server (sieve) is optional and never the failed code;
+       With id, and only when the tested settings are the stored ones (servers, users, pins and passwords), the
+       first failed code is kept as the account's check_code ("" = fine) with checked_at, and the capabilities
+       with the account; a test of changed, unsaved settings only answers. The out-of-office server (sieve) is optional and never the failed code;
        jmap is when the account's protocol is jmap.
 GET    /api/accounts                      [account]
        account = {id, name, address, display_name, protocol, imap:{host,port,tls,user,pinned,pin}, smtp:{…},
-                  dav:{calendar_url, contacts_url, user, pinned, pin}, jmap:{url, pinned, pin},
+                  dav:{calendar_url, contacts_url, user, pinned, pin}, jmap:{url, pinned, pin, token},
                   sieve:{host, port, pinned, pin}, has:{imap,smtp,dav,jmap}, sent_copy,
                   sent_folder, drafts_folder, trash_folder, identities:[{address,display_name}], created_at,
                   checked_at, check_code, capabilities, space_id, space_slug, space_url}   (space_* = the account's own space)
-POST   /api/accounts                      {… fields (protocol?, jmap?:{url}, sieve?:{host, port}), passwords: {imap, smtp?, dav?, jmap?},
+POST   /api/accounts                      {… fields (protocol?, jmap?:{url, token?}, sieve?:{host, port}), passwords: {imap, smtp?, dav?, jmap?},
                                            pins: {imap, smtp, dav, jmap, sieve}, spaces: [space ids to add it to]} → 201 account
 GET    /api/accounts/{id} ; PATCH /api/accounts/{id} (passwords optional) ; DELETE /api/accounts/{id} → 204
+       PATCH (and a test with id) drops a kept pin of a server whose host (or URL host) changed; a pin given
+       with the change is kept. A changed server (protocol, host, port, TLS, user, address) clears the stored
+       capabilities until the next test.
 
 GET    /api/spaces                        [space] of kind all and custom (an account's own space: GET /api/spaces/{space_id})
        space = {id, name, slug, kind, url, default_account_id ("" without accounts), account_id? (kind account),

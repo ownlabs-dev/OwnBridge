@@ -44,6 +44,11 @@ type Service struct {
 	// the same names.
 	SearchBytes int64
 	SearchTime  time.Duration
+	// SharedTTL is how long the shared folders found for an account are
+	// reused; 0 means DefaultSharedTTL.
+	SharedTTL time.Duration
+
+	shared sharedCache
 }
 
 func (s *Service) now() time.Time {
@@ -80,7 +85,17 @@ type session struct {
 	c      *imapclient.Client
 	broken bool
 
+	// held tells whether conn is still to be given back with release;
+	// stop ends conn's Watch of the call's context.
+	held    bool
+	release func(broken bool)
+	stop    func() bool
+
 	folders *folderList // listed once per call
+	// sharedDone tells that the shared folders were added to folders (or
+	// could not be listed: sharedWarn says so).
+	sharedDone bool
+	sharedWarn string
 
 	// selected is the folder selected in this call ("" none known) and
 	// uidValidity its UIDVALIDITY.
@@ -97,23 +112,49 @@ func (s *Service) with(ctx context.Context, a *mail.Account, fn func(x *session)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	conn, release, err := s.Pool.Get(ctx, a.ID, a.IMAP)
-	if err != nil {
-		return poolErr(ctx, err)
+	x := &session{s: s, a: a}
+	if err := x.acquire(ctx); err != nil {
+		return err
 	}
-	stop := conn.Watch(ctx)
-	x := &session{s: s, a: a, conn: conn, c: conn.Client()}
-	defer func() {
-		cancelled := !stop()
-		release(x.broken || cancelled || conn.Closed() || conn.TooMuch())
-	}()
-	err = fn(x)
+	defer x.giveBack()
+	err := fn(x)
 	if err != nil && ctx.Err() != nil {
 		// The connection was closed because the caller gave up.
 		x.broken = true
 		return ctx.Err()
 	}
 	return err
+}
+
+// acquire takes a connection of the account's pool for the session.
+func (x *session) acquire(ctx context.Context) error {
+	conn, release, err := x.s.Pool.Get(ctx, x.a.ID, x.a.IMAP)
+	if err != nil {
+		return poolErr(ctx, err)
+	}
+	x.conn, x.c, x.release, x.stop, x.held = conn, conn.Client(), release, conn.Watch(ctx), true
+	x.broken, x.selected, x.uidValidity = false, "", 0
+	return nil
+}
+
+// giveBack returns the session's connection to the pool, broken after an
+// IO or protocol failure, a cancelled call or a spent budget.
+func (x *session) giveBack() {
+	if !x.held {
+		return
+	}
+	x.held = false
+	cancelled := !x.stop()
+	x.release(x.broken || cancelled || x.conn.Closed() || x.conn.TooMuch())
+}
+
+// reconnect gives the connection back broken and takes another one, for
+// going on after a step that may not break the whole call (the shared
+// folder scan).
+func (x *session) reconnect(ctx context.Context) error {
+	x.broken = true
+	x.giveBack()
+	return x.acquire(ctx)
 }
 
 // poolErr maps a failure to get a connection.

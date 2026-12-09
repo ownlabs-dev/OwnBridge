@@ -36,8 +36,8 @@ export type Account = {
   imap: AccountServer
   smtp: AccountServer
   dav: { calendar_url: string; contacts_url: string; user: string; pinned: boolean; pin: string }
-  // The modern mail access ("" = none).
-  jmap?: { url: string; pinned: boolean; pin: string }
+  // The modern mail access ("" = none); token: it takes only an access token made at the provider.
+  jmap?: { url: string; pinned: boolean; pin: string; token?: boolean }
   // The server of the out-of-office reply: "" and 0 mean the incoming mail server's name and its usual port.
   sieve?: { host: string; port: number; pinned: boolean; pin: string }
   // Which passwords are stored (the others fall back to the incoming mail server's).
@@ -74,7 +74,8 @@ export type AccountInput = {
   smtp: { host: string; port: number; tls: Security; user: string }
   dav: { calendar_url: string; contacts_url: string; user: string }
   protocol?: Protocol
-  jmap?: { url: string }
+  // token: the modern mail access takes only an access token made at the provider (as the address lookup found).
+  jmap?: { url: string; token?: boolean }
   sieve?: { host: string; port: number }
   // Only the certificates trusted (or trusted anew) in this form; the others stay as they are.
   pins: Partial<Pins>
@@ -94,6 +95,10 @@ export type Detected = {
   carddav_url: string
   // The modern mail access the provider announces; "" (or missing) when none.
   jmap_url?: string
+  // The modern mail access takes only an access token made at the provider, not the password; jmap_token_url is
+  // the provider's page where it is made ("" when not known).
+  jmap_token?: boolean
+  jmap_token_url?: string
   // Where the settings came from (a built-in provider, DNS, the provider's autoconfig); "" when none were found.
   source: string
 }

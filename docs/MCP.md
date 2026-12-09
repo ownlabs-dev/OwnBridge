@@ -131,13 +131,14 @@ account it touches.
 Names, inputs, outputs and meanings are those of OwnMail's mailbox MCP
 (see [Compatibility with OwnMail](#compatibility-with-ownmail) for the
 exact differences), so prompts and agents written for OwnMail work here
-and the other way round. Every tool that returns mail or folder names answers with the
-whole result as JSON inside one fence marking it as data for the model;
-the structured content carries the same answer unfenced.
+and the other way round. Every tool that returns mail, folder names or
+the out-of-office text answers with the whole result as JSON inside one
+fence marking it as data for the model; the structured content carries the
+same answer unfenced.
 
 | Tool | Right | Input → Output |
 |------|-------|----------------|
-| `list_mailboxes` | read | (none) → `{mailboxes:[{address, display_name?, own, shared, rights[], send_as[], send_on_behalf[], quota?}]}`; `quota` is `{used_bytes, limit_bytes?, used_messages?, limit_messages?}` where the server tells it; an account whose server lists shared and other people's mailboxes is followed by them (`shared`, `rights` at most the account's `read`/`write`, empty `send_as`); their folders are among the account's folders in `list_folders`, `search_messages` and the other tools, under the server's names (e.g. `shared/bob@example.com/Projects`, `Public/team`) |
+| `list_mailboxes` | read | (none) → `{mailboxes:[{address, display_name?, own, shared, rights[], send_as[], send_on_behalf[], quota?}]}`; `quota` is `{used_bytes, limit_bytes?, used_messages?, limit_messages?}` where the server tells it; an account whose server lists shared and other people's mailboxes is followed by them (`shared`, `rights` at most the account's `read`/`write`, `write` only when one of the mailbox's folders allows all of it, empty `send_as`); their folders are among the account's folders in `list_folders`, `search_messages` and the other tools, under the server's names (e.g. `shared/bob@example.com/Projects`, `Public/team`); a change a shared folder's own rights do not allow fails ("The mail server does not allow this.") before the server is asked; when the server lists too many shared folders they are left out, the account's own folders keep working, and tools with a `warning` say so |
 | `list_folders` | read | `mailbox?` → `{mailbox, folders:[{id, name, role?, total, unread}]}`; `role` is `inbox`, `sent`, `drafts`, `trash`, `junk` or `archive` |
 | `search_messages` | read | `mailbox?`, `folder?` (omit: all folders), `from?`, `to?` (To or Cc), `subject?`, `text?` (each at most 1000 characters), `since?`, `before?` (YYYY-MM-DD, arrival day), `unread?`, `flagged?`, `has_attachment?`, `limit?` (≤50, default 50), `cursor?` → `{messages:[summary], next_cursor?, stopped?}`, newest first |
 | `get_message` | read | `id`, `mark_read?` (default: leave it unread) → `summary` plus `reply_to[]`, `bcc[]`, `message_id?`, `in_reply_to[]`, `references[]`, `text` (fenced, at most 200 KB), `text_cut?`, `from_html?`, `attachments:[{index, filename?, content_type, size, inline?}]` |
@@ -155,8 +156,8 @@ the structured content carries the same answer unfenced.
 | `send_message` | send | `mailbox?`, `from?`, `to[]`, `cc[]`, `bcc[]`, `subject?`, `text?`, `html?`, `attachments[]`, `draft_id?` (alone: sends the draft as saved; it is removed once sent) → `sentOut` |
 | `reply_message` | send | `id`, `reply_all?`, `text`, `html?`, `from?`, `cc[]`, `bcc[]`, `attachments[]` → `sentOut`; the original is quoted and marked answered |
 | `forward_message` | send | `id`, `to[]`, `cc[]`, `bcc[]`, `text?`, `from?`, `attachments[]` → `sentOut`; the original goes along whole, as an attachment |
-| `get_out_of_office` | read (server with an out-of-office reply) | `mailbox?` → `oooOut` |
-| `set_out_of_office` | organise (on: send to anyone, no confirmation) | `mailbox?`, `enabled`, `subject?`, `text?` (needed when enabled, at most 8 KB), `start?`, `end?` (YYYY-MM-DD), `zone?` (e.g. `+0100`), `days?` (1 to 90, default 7) → `oooOut` |
+| `get_out_of_office` | read (server with an out-of-office reply) | `mailbox?` → `oooOut` (fenced: the subject and text are written by people) |
+| `set_out_of_office` | organise (on: send to anyone, no confirmation) | `mailbox?`, `enabled`, `subject?`, `text?` (needed when enabled, at most 8 KB), `start?`, `end?` (YYYY-MM-DD), `zone?` (e.g. `+0100`), `days?` (1 to 90, default 7) → `oooOut` (fenced) |
 
 - `summary` is `{id, mailbox, folder, from[], to[], cc[], subject, date,
   received, snippet, unread, flagged, answered, draft, keywords[], size,
@@ -260,9 +261,9 @@ is different:
   day are kept as whole days in UTC, so a `zone` given is not kept and
   comes back empty. The server decides how often the same sender gets the
   reply: `days` other than 7 is refused and `days` is not shown.
-- **Shared mailboxes** are the further accounts of the JMAP session; they
-  are listed in `list_mailboxes`, but their folders are not reached
-  through the account in this version.
+- **Shared mailboxes** (the further accounts of the JMAP session) are not
+  offered in this version: their folders cannot be reached through the
+  account yet, so `list_mailboxes` does not list them.
 
 ### Compatibility with OwnMail
 

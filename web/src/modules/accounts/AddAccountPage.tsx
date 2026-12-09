@@ -12,9 +12,9 @@ import { t } from '../../shared/i18n/index.ts'
 import { useMutation } from '../../shared/query/index.ts'
 import { hrefFor, navigate } from '../../shared/routing/index.ts'
 import { ArrowLeftIcon, CheckboxChoice, ChevronDownIcon, ErrorState, LoadingState, PageHeader, PasswordField, Section } from '../../shared/ui/index.ts'
-import { emptyForm, SIEVE_PORT, testPassed, toInput, validate, withDetected, type AccountForm, type FormErrors } from './accountForm.ts'
+import { emptyForm, SIEVE_PORT, testPassed, toInput, tokenNeeded, validate, withDetected, type AccountForm, type FormErrors } from './accountForm.ts'
 import { CapabilitiesList } from './CapabilitiesList.tsx'
-import { ServerFields } from './ServerFields.tsx'
+import { ServerFields, TokenField } from './ServerFields.tsx'
 import { TestResultsList } from './TestResultsList.tsx'
 
 type Step = 1 | 2 | 3
@@ -169,10 +169,12 @@ function ConnectionStep({ form, found, results, onChange, onResults, onBack, onD
   async function runTest() {
     const next = validate(form, true)
     setErrors(next)
-    if (Object.keys(next).length > 0) {
+    // The access token is asked for above the settings; only other mistakes open them.
+    if (Object.keys(next).some((key) => key !== 'jmapPassword')) {
       setSettingsOpen(true)
       return
     }
+    if (next.jmapPassword) return
     setFailure(null)
     try {
       onResults(await test.mutateAsync(toInput(form)))
@@ -214,6 +216,17 @@ function ConnectionStep({ form, found, results, onChange, onResults, onBack, onD
         {found && form.protocol === 'jmap' ? (
           <p className="muted">{t({ defaultMessage: 'Your provider offers a modern mail access. OwnBridge uses it for reading, organising and sending, and the servers above as well where needed.' })}</p>
         ) : null}
+        {tokenNeeded(form) ? (
+          <TokenField
+            form={form}
+            error={errors.jmapPassword}
+            autoFocus
+            onChange={(next) => {
+              onChange(next)
+              setErrors({})
+            }}
+          />
+        ) : null}
         <Collapsible className="server-settings" open={settingsOpen} onOpenChange={setSettingsOpen}>
           <CollapsibleTrigger>
             {t({ defaultMessage: 'Change server settings' })}
@@ -223,6 +236,7 @@ function ConnectionStep({ form, found, results, onChange, onResults, onBack, onD
             <ServerFields
               form={form}
               errors={errors}
+              tokenShown
               onChange={(next) => {
                 onChange(next)
                 setErrors({})

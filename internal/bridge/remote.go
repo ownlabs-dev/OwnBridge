@@ -16,6 +16,7 @@ package bridge
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/ownlabs-dev/ownbridge/internal/autodetect"
 	"github.com/ownlabs-dev/ownbridge/internal/control"
@@ -60,7 +61,18 @@ type Remote struct {
 	// DiscoverJMAP looks for a JMAP server when settings are looked up;
 	// nil looks for none.
 	DiscoverJMAP JMAPDiscoverer
+	// SieveWait is how long the out-of-office server may take beyond the
+	// other parts of a connection test; 0 means DefaultSieveWait.
+	SieveWait time.Duration
 }
+
+// DefaultSieveWait bounds the out-of-office probe: it is tried on every
+// IMAP account at the incoming server's name and port 4190, and many
+// providers silently drop that port, so waiting for the usual connection
+// timeout would hold up every test. The probe may take this long from
+// the start of the test, or as long as the other parts take; then it
+// is given up (the account has no out-of-office reply).
+const DefaultSieveWait = 5 * time.Second
 
 var _ control.Remote = (*Remote)(nil)
 
@@ -121,15 +133,36 @@ func (r *Remote) TestAccount(ctx context.Context, t control.AccountTest) (contro
 			rep.JMAP = &tr
 		})
 	}
+	var sieveDone chan struct{}
+	var sieveStop context.CancelFunc
+	sieveBy := time.Now().Add(r.sieveWait())
 	if r.Sieve != nil && t.Protocol != control.ProtocolJMAP && t.Sieve.Host != "" {
-		run(func() {
-			res, ok := r.Sieve(ctx, r.Guard, creds(t.Sieve))
+		var sctx context.Context
+		sctx, sieveStop = context.WithCancel(ctx)
+		defer sieveStop()
+		sieveDone = make(chan struct{})
+		go func() {
+			defer close(sieveDone)
+			res, ok := r.Sieve(sctx, r.Guard, creds(t.Sieve))
+			if sctx.Err() != nil && ctx.Err() == nil {
+				// Given up below: no answer in time.
+				res = remote.Result(remote.Fail(remote.CodeTimeout, "the out-of-office server did not answer in time"))
+				ok = false
+			}
 			tr := testResult(res, false)
 			rep.Sieve = &tr
 			vacation = res.OK && ok
-		})
+		}()
 	}
 	wg.Wait()
+	if sieveDone != nil {
+		select {
+		case <-sieveDone:
+		case <-time.After(time.Until(sieveBy)):
+			sieveStop()
+			<-sieveDone
+		}
+	}
 	if t.Protocol == control.ProtocolJMAP {
 		if rep.JMAP != nil && rep.JMAP.OK {
 			rep.Capabilities = controlCaps(jmapCaps)
@@ -138,6 +171,13 @@ func (r *Remote) TestAccount(ctx context.Context, t control.AccountTest) (contro
 		rep.Capabilities = control.Capabilities{OutOfOffice: vacation, Quota: imapFeat.Quota, Shared: imapFeat.ACL && imapFeat.Namespace}
 	}
 	return rep, nil
+}
+
+func (r *Remote) sieveWait() time.Duration {
+	if r.SieveWait > 0 {
+		return r.SieveWait
+	}
+	return DefaultSieveWait
 }
 
 // imapFeatures signs in to the IMAP server again and reads the extensions
@@ -180,13 +220,16 @@ func (r *Remote) Autodetect(ctx context.Context, address string) (control.Detect
 		// A custom domain of a known provider (found by its MX hosts).
 		jmapURL = res.JMAPURL
 	}
+	token, tokenPage := autodetect.JMAPTokenOnly(jmapURL)
 	return control.Detected{
-		IMAP:       control.ServerSettings{Host: res.IMAP.Host, Port: res.IMAP.Port, TLS: res.IMAP.TLS},
-		SMTP:       control.ServerSettings{Host: res.SMTP.Host, Port: res.SMTP.Port, TLS: res.SMTP.TLS},
-		CalDAVURL:  res.CalDAVURL,
-		CardDAVURL: res.CardDAVURL,
-		JMAPURL:    jmapURL,
-		Source:     res.Source,
+		IMAP:         control.ServerSettings{Host: res.IMAP.Host, Port: res.IMAP.Port, TLS: res.IMAP.TLS},
+		SMTP:         control.ServerSettings{Host: res.SMTP.Host, Port: res.SMTP.Port, TLS: res.SMTP.TLS},
+		CalDAVURL:    res.CalDAVURL,
+		CardDAVURL:   res.CardDAVURL,
+		JMAPURL:      jmapURL,
+		JMAPToken:    token,
+		JMAPTokenURL: tokenPage,
+		Source:       res.Source,
 	}, nil
 }
 

@@ -1,8 +1,9 @@
 package jmapdriver
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -293,14 +294,69 @@ func TestCreds(t *testing.T) {
 	}
 }
 
-func TestSharedOf(t *testing.T) {
-	s := &jmap.Session{Accounts: map[string]jmap.Account{
-		"me":   {Name: "ann@example.org", IsPersonal: true, AccountCapabilities: map[string]json.RawMessage{jmap.CapMail: nil}},
-		"team": {Name: "Team@example.org", IsPersonal: false, IsReadOnly: true, AccountCapabilities: map[string]json.RawMessage{jmap.CapMail: nil}},
-		"cal":  {Name: "calendars", AccountCapabilities: map[string]json.RawMessage{"urn:ietf:params:jmap:calendars": nil}},
-	}}
-	got := sharedOf(s, "me")
-	if len(got) != 1 || got[0].Address != "team@example.org" || !got[0].Shared || !slices.Equal(got[0].Rights, []string{"read"}) {
-		t.Fatalf("sharedOf = %+v", got)
+// The session's further accounts are not offered as shared mailboxes:
+// their folders cannot be reached through the account, so they are not
+// listed even when an account was stored with the shared capability.
+func TestNoSharedMailboxes(t *testing.T) {
+	b := (&Service{}).Backend(&mail.Account{Caps: mail.Capabilities{Shared: true, Quota: true}})
+	if c := b.Capabilities(); c.Shared || !c.Quota {
+		t.Fatalf("capabilities = %+v", c)
+	}
+	if mbs, err := b.Mailboxes(context.Background()); !errors.Is(err, mail.ErrNotSupported) || mbs != nil {
+		t.Fatalf("mailboxes = %+v, %v", mbs, err)
+	}
+}
+
+// A server's Thread with a huge list (here a million ids, many repeated
+// or invalid) is looked at only up to 10 × MaxThread from its newest end,
+// in linear time.
+func TestThreadIDs(t *testing.T) {
+	huge := make([]string, 0, 1_000_000)
+	for i := range 1_000_000 {
+		huge = append(huge, fmt.Sprintf("M%d", i))
+	}
+	start := time.Now()
+	ids, err := threadIDs(context.Background(), huge)
+	if err != nil || len(ids) != mail.MaxThread || ids[0] != fmt.Sprintf("M%d", 1_000_000-mail.MaxThread) || ids[len(ids)-1] != "M999999" {
+		t.Fatalf("ids = %d %v…, %v", len(ids), ids[:min(3, len(ids))], err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	ids, err = threadIDs(context.Background(), []string{"a", "b", "a", "bad id", "c", "b"})
+	if err != nil || !slices.Equal(ids, []string{"a", "c", "b"}) {
+		t.Fatalf("dedupe = %v, %v", ids, err)
+	}
+	// Repeats only: nothing beyond the last 10 × MaxThread entries counts.
+	rep := slices.Repeat([]string{"x"}, 1_000_000)
+	rep[0] = "first"
+	if ids, err := threadIDs(context.Background(), rep); err != nil || !slices.Equal(ids, []string{"x"}) {
+		t.Fatalf("repeats = %v, %v", ids, err)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := threadIDs(cancelled, huge); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled: %v", err)
+	}
+}
+
+// A set result of a server is looked at only up to ten times what was
+// asked for.
+func TestAsSet(t *testing.T) {
+	list := slices.Repeat([]string{"a"}, 100)
+	list = append(list, "late")
+	if s := asSet(list, 2); len(s) != 1 || s["late"] {
+		t.Fatalf("asSet = %v", s)
+	}
+	if s := asSet([]string{"a", "b"}, 2); !s["a"] || !s["b"] {
+		t.Fatalf("asSet = %v", s)
+	}
+	set := &idSet{eids: []string{"a", "b"}, ids: map[string]string{"a": "A", "b": "B"}}
+	res := mail.NewResult()
+	if err := settle(set, append(slices.Repeat([]string{"z"}, 1000), "a"), map[string]*jmap.SetError{"b": {Type: jmap.SetNotFound}}, &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Done) != 0 || !slices.Equal(res.NotFound, []string{"B"}) {
+		t.Fatalf("settle = %+v", res)
 	}
 }

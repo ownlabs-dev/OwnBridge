@@ -529,6 +529,9 @@
   "M/f6IO": {
     "defaultMessage": "Passwort für Kalender und Kontakte"
   },
+  "M1i4Dl": {
+    "defaultMessage": "Gib das Zugangstoken deines Anbieters ein."
+  },
   "M2t4XD": {
     "defaultMessage": "Gib eine E-Mail-Adresse ein."
   },
@@ -652,6 +655,9 @@
   "Q67plj": {
     "defaultMessage": "Abwesenheitsnotiz"
   },
+  "QJ7Thp": {
+    "defaultMessage": "Dein Anbieter lässt andere Programme nur mit einem Zugangstoken in den modernen Mailzugang, nicht mit deinem Passwort. Leg dort eines an, das Mail und die Abwesenheitsnotiz nutzen darf, und füge es hier ein."
+  },
   "QOxktD": {
     "defaultMessage": "Server"
   },
@@ -748,6 +754,9 @@
   "Tep46M": {
     "defaultMessage": "Ein Programm verbinden"
   },
+  "TfEdGd": {
+    "defaultMessage": "Dein Anbieter lässt andere Programme nur mit einem Zugangstoken in den modernen Mailzugang. Eines ist gespeichert; lass das Feld leer, um es zu behalten, oder füge ein neues ein."
+  },
   "TgAfmE": {
     "defaultMessage": "Dieser Bereich hat keine Konten."
   },
@@ -826,6 +835,9 @@
   },
   "Wluf5S": {
     "defaultMessage": "Die Nachricht „{subject}“ wird nicht gesendet, sondern gelöscht. Das Programm, das sie geschrieben hat, erfährt davon nichts."
+  },
+  "WrVOmg": {
+    "defaultMessage": "Zugangstoken bei deinem Anbieter anlegen"
   },
   "WxQ+sk": {
     "defaultMessage": "Ein gespeichertes Passwort konnte nicht geöffnet werden. Gib es noch einmal ein."
@@ -1091,6 +1103,9 @@
   },
   "fBg+7V": {
     "defaultMessage": "Navigation"
+  },
+  "fFfsM9": {
+    "defaultMessage": "Zugangstoken deines Anbieters"
   },
   "fTHhSB": {
     "defaultMessage": "Neues Passwort"

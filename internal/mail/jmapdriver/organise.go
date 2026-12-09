@@ -2,7 +2,6 @@ package jmapdriver
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/ownlabs-dev/ownbridge/internal/mail"
@@ -65,10 +64,25 @@ func (x *session) existing(ctx context.Context, set *idSet, res *mail.Result, pr
 
 // settle records the outcome of a /set of Email updates or destroys of
 // set: done, not found, or the first other failure as the error.
+// asSet is the ids of a server's list as a set. The list cannot be longer
+// than what was asked for (want) in a correct answer; more is not looked
+// at, so a server cannot make the work grow beyond the request.
+func asSet(list []string, want int) map[string]bool {
+	if len(list) > 10*want {
+		list = list[:10*want]
+	}
+	out := make(map[string]bool, len(list))
+	for _, id := range list {
+		out[id] = true
+	}
+	return out
+}
+
 func settle(set *idSet, done []string, failed map[string]*jmap.SetError, res *mail.Result) error {
 	var firstErr error
+	isDone := asSet(done, len(set.eids))
 	for _, eid := range set.eids {
-		if slices.Contains(done, eid) {
+		if isDone[eid] {
 			res.Done = append(res.Done, set.ids[eid])
 			continue
 		}
@@ -160,8 +174,9 @@ func (s *Service) SetFlags(ctx context.Context, a *mail.Account, ids []string, f
 			return err
 		}
 		var done []string
+		updated := asSet(r.Updated, len(set.eids))
 		for _, eid := range set.eids {
-			if slices.Contains(r.Updated, eid) {
+			if updated[eid] {
 				done = append(done, eid)
 			}
 		}

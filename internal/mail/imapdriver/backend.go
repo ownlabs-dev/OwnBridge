@@ -126,7 +126,8 @@ func (b *backend) Quota(ctx context.Context) (mail.Quota, error) {
 }
 
 // Mailboxes are the other users' and public mailboxes the account may
-// read (imap.SharedMailboxes), with OwnMail's rights.
+// read (imap.SharedMailboxes, reused for SharedTTL), with OwnMail's
+// rights: "write" only where one of a mailbox's folders allows it.
 func (b *backend) Mailboxes(ctx context.Context) ([]mail.Mailbox, error) {
 	if !b.a.Caps.Shared {
 		return nil, mail.ErrNotSupported
@@ -134,15 +135,15 @@ func (b *backend) Mailboxes(ctx context.Context) ([]mail.Mailbox, error) {
 	var list imap.SharedList
 	err := b.s.with(ctx, b.a, func(x *session) error {
 		var err error
-		list, err = imap.SharedMailboxes(ctx, x.conn)
-		return x.remoteFail(err)
+		list, err = x.sharedList(ctx)
+		return mapScanErr(ctx, err)
 	})
 	if err != nil {
 		return nil, err
 	}
 	out := []mail.Mailbox{}
 	for _, m := range list.Mailboxes {
-		rights := m.Rights.Access()
+		rights := m.Access()
 		if len(rights) == 0 {
 			continue
 		}

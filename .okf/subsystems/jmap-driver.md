@@ -3,7 +3,7 @@ type: Subsystem
 title: JMAP mail driver
 description: internal/mail/jmapdriver - the second mail.Backend, over JMAP (RFC 8620/8621/9425) with internal/remote/jmap, giving the same tools and outputs as the IMAP driver.
 tags: [mail, jmap, driver, mcp]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T23:50:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-10T01:00:00Z }
 sources:
   - id: docs-mcp
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/MCP.md
@@ -27,13 +27,20 @@ memory, replaced when address, user, secret or pin change and dropped by
 `control.OnAccountChanged`.[^agents]
 
 `bridge.TestJMAP` is the connection test (`jmap.Check`): it reports the
-capabilities stored with the account (vacation response, quota, other mail
-accounts in the session, submission identities, and one search across all
-folders). `bridge.DiscoverJMAP` finds the session address for the address
+capabilities stored with the account (vacation response, quota, submission
+identities, and one search across all folders). The session's other mail
+accounts (shared mailboxes) are not offered: their folders cannot be
+reached through the account yet, so `Mailboxes` answers `ErrNotSupported`
+and `Capabilities` never has `Shared`, also for accounts stored with it. `bridge.DiscoverJMAP` finds the session address for the address
 lookup: the built-in provider list (Fastmail), else
 `https://<domain>/.well-known/jmap` without credentials. Providers that take
 only API tokens (`autodetect.JMAPBearer`: `api.fastmail.com`, `fmu1-`
-tokens) sign in with Bearer, every other with Basic.
+tokens) sign in with Bearer, every other with Basic. The address lookup
+says so (`jmap_token`, `autodetect.JMAPTokenOnly`, with the provider's
+page for tokens in `jmap_token_url`), and the add-account form then asks
+for the token itself instead of reusing the IMAP app password. The account
+keeps that (`accountRow.JMAPToken`, `jmap.token` in the API), so its page
+asks for the token too.
 
 # Same tools, same outputs
 
@@ -59,6 +66,10 @@ tokens) sign in with Bearer, every other with Basic.
   without identities gets one for the sender.
 * The out-of-office reply is the VacationResponse, written as whole UTC
   days (OwnMail keeps only days); `days` other than 7 is refused.
+* Lists from the server (a Thread's `emailIds`, `/set` results, `/get`
+  answers) are read with sets and bounded before any work (at most
+  10 × `mail.MaxThread` ids of a Thread, ten times what was asked of a
+  `/set` result), so a server cannot make them quadratic.
 * Renaming to another level is checked afterwards: OwnMail ignores a new
   `parentId`, which is reported instead of claimed done.[^docs-mcp]
 

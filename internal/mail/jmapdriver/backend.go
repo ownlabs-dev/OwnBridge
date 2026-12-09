@@ -2,7 +2,6 @@ package jmapdriver
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -24,8 +23,13 @@ type backend struct {
 }
 
 // Capabilities are what the last connection test found (Account.Caps):
-// the driver offers every optional part when the server does.
-func (b *backend) Capabilities() mail.Capabilities { return b.a.Caps }
+// the driver offers every optional part when the server does, except
+// shared mailboxes (see Mailboxes).
+func (b *backend) Capabilities() mail.Capabilities {
+	c := b.a.Caps
+	c.Shared = false
+	return c
+}
 
 func (b *backend) Folders(ctx context.Context) ([]mail.Folder, error) { return b.s.Folders(ctx, b.a) }
 func (b *backend) Search(ctx context.Context, q mail.Query) (mail.Page, error) {
@@ -279,43 +283,10 @@ func quotaOf(qs []jmap.Quota) (mail.Quota, bool) {
 	return out, found
 }
 
-// Mailboxes are the session's other accounts with mail (shared or other
-// people's mailboxes the user may reach), with OwnMail's rights.
-func (b *backend) Mailboxes(ctx context.Context) ([]mail.Mailbox, error) {
-	if !b.a.Caps.Shared {
-		return nil, mail.ErrNotSupported
-	}
-	var out []mail.Mailbox
-	err := b.s.with(ctx, b.a, func(x *session) error {
-		out = sharedOf(x.c.Session(), x.acct)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// sharedOf lists the accounts of a session with mail besides primary.
-func sharedOf(s *jmap.Session, primary string) []mail.Mailbox {
-	out := []mail.Mailbox{}
-	for _, id := range slices.Sorted(maps.Keys(s.Accounts)) {
-		acc := s.Accounts[id]
-		if id == primary {
-			continue
-		}
-		if _, ok := acc.AccountCapabilities[jmap.CapMail]; !ok {
-			continue
-		}
-		name := oneLine(acc.Name)
-		if name == "" || len(name) > 320 {
-			continue
-		}
-		rights := []string{"read"}
-		if !acc.IsReadOnly {
-			rights = append(rights, "write")
-		}
-		out = append(out, mail.Mailbox{Address: strings.ToLower(name), DisplayName: name, Shared: !acc.IsPersonal, Rights: rights})
-	}
-	return out
+// Mailboxes: the further accounts of a JMAP session (shared and other
+// people's mailboxes) are not offered, because their folders cannot be
+// reached through the account in this version; listing them would name
+// mailboxes no tool can open.
+func (b *backend) Mailboxes(context.Context) ([]mail.Mailbox, error) {
+	return nil, mail.ErrNotSupported
 }

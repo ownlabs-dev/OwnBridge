@@ -24,6 +24,10 @@ export type AccountForm = {
   jmapUrl: string
   // "" uses the incoming mail server's password.
   jmapPassword: string
+  // The provider's modern mail access takes only an access token made there (found by the address lookup), so
+  // jmapPassword must be filled in; jmapTokenUrl is the provider's page where it is made, "" when not known.
+  jmapToken: boolean
+  jmapTokenUrl: string
   // The server of the out-of-office reply; "" uses the incoming mail server's name and the usual port.
   sieveHost: string
   sievePort: string
@@ -56,6 +60,8 @@ export function emptyForm(): AccountForm {
     protocol: 'imap',
     jmapUrl: '',
     jmapPassword: '',
+    jmapToken: false,
+    jmapTokenUrl: '',
     sieveHost: '',
     sievePort: '',
     pins: {},
@@ -80,6 +86,8 @@ export function withDetected(form: AccountForm, found: Detected): AccountForm {
     // A provider with modern mail access: OwnBridge uses it.
     protocol: found.jmap_url ? 'jmap' : form.protocol,
     jmapUrl: found.jmap_url || form.jmapUrl,
+    jmapToken: Boolean(found.jmap_url && found.jmap_token),
+    jmapTokenUrl: found.jmap_url && found.jmap_token ? (found.jmap_token_url ?? '') : '',
   }
 }
 
@@ -102,6 +110,8 @@ export function formOf(account: Account): AccountForm {
     protocol: account.protocol === 'jmap' ? 'jmap' : 'imap',
     jmapUrl: account.jmap?.url ?? '',
     jmapPassword: '',
+    jmapToken: Boolean(account.jmap?.url && account.jmap.token),
+    jmapTokenUrl: '',
     sieveHost: account.sieve?.host ?? '',
     sievePort: account.sieve?.port ? String(account.sieve.port) : '',
     pins: {},
@@ -116,7 +126,7 @@ export function withSecurity(server: ServerForm, kind: 'imap' | 'smtp', tls: Sec
 }
 
 export type FormErrors = Partial<
-  Record<'address' | 'password' | 'imapHost' | 'imapPort' | 'smtpHost' | 'smtpPort' | 'dav' | 'jmapUrl' | 'sieveHost' | 'sievePort', true>
+  Record<'address' | 'password' | 'imapHost' | 'imapPort' | 'smtpHost' | 'smtpPort' | 'dav' | 'jmapUrl' | 'jmapPassword' | 'sieveHost' | 'sievePort', true>
 >
 
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@.]+$/
@@ -138,12 +148,19 @@ export function validate(form: AccountForm, passwordNeeded: boolean): FormErrors
   if (!portOk(form.smtp.port)) errors.smtpPort = true
   if (form.dav && !form.calendar_url.trim() && !form.contacts_url.trim()) errors.dav = true
   if (form.protocol === 'jmap' && !HTTPS.test(form.jmapUrl.trim())) errors.jmapUrl = true
+  // The password would not work there: the provider's access token is needed.
+  if (passwordNeeded && tokenNeeded(form) && !form.jmapPassword) errors.jmapPassword = true
   if (form.sieveHost.trim() && !HOST.test(form.sieveHost.trim())) errors.sieveHost = true
   if (form.sievePort && !portOk(form.sievePort)) errors.sievePort = true
   return errors
 }
 
 const HTTPS = /^https:\/\/[^\s/]+/i
+
+// Whether the form asks for the provider's access token for the modern mail access.
+export function tokenNeeded(form: AccountForm): boolean {
+  return form.protocol === 'jmap' && form.jmapToken
+}
 
 // What the API takes. Empty user names mean the address; passwords that weren't typed are left out.
 export function toInput(form: AccountForm): AccountInput {
@@ -165,11 +182,45 @@ export function toInput(form: AccountForm): AccountInput {
       ? { calendar_url: form.calendar_url.trim(), contacts_url: form.contacts_url.trim(), user: form.davUser.trim() || address }
       : { calendar_url: '', contacts_url: '', user: '' },
     protocol: form.protocol,
-    jmap: { url: jmapUrl },
+    jmap: { url: jmapUrl, token: Boolean(jmapUrl && form.jmapToken) },
     sieve: { host: form.sieveHost.trim(), port: form.sievePort ? Number(form.sievePort) : 0 },
     pins: form.pins,
     passwords,
   }
+}
+
+// The host of a server address ("" for none); an address that can't be read counts as itself.
+function hostOf(address: string): string {
+  const trimmed = address.trim()
+  if (!trimmed) return ''
+  try {
+    return new URL(trimmed).hostname.toLowerCase()
+  } catch {
+    return trimmed.toLowerCase()
+  }
+}
+
+// A trusted certificate belongs to the server it was shown by: when a server's address changes from prev to next,
+// the certificate trusted for it in this form is dropped (the out-of-office server moves with the incoming one when
+// it has no name of its own).
+export function withoutMovedPins(prev: AccountForm, next: AccountForm): AccountForm {
+  const sieveHost = (f: AccountForm) => (f.sieveHost.trim() || f.imap.host.trim()).toLowerCase()
+  const moved: Record<keyof Pins, boolean> = {
+    imap: prev.imap.host.trim().toLowerCase() !== next.imap.host.trim().toLowerCase(),
+    smtp: prev.smtp.host.trim().toLowerCase() !== next.smtp.host.trim().toLowerCase(),
+    dav: hostOf(prev.calendar_url) !== hostOf(next.calendar_url) || hostOf(prev.contacts_url) !== hostOf(next.contacts_url),
+    jmap: hostOf(prev.jmapUrl) !== hostOf(next.jmapUrl),
+    sieve: sieveHost(prev) !== sieveHost(next),
+  }
+  const pins = { ...next.pins }
+  let changed = false
+  for (const part of Object.keys(moved) as (keyof Pins)[]) {
+    if (moved[part] && pins[part] !== undefined) {
+      delete pins[part]
+      changed = true
+    }
+  }
+  return changed ? { ...next, pins } : next
 }
 
 // Which certificate a part of the test belongs to: calendars and contacts share one server.

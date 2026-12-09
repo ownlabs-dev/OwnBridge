@@ -3,7 +3,7 @@ type: Core Concept
 title: Accounts
 description: One connection to an existing mail account - IMAP and SMTP, optionally CalDAV and CardDAV, with sealed passwords, sender addresses and per-server certificate pins.
 tags: [accounts, imap, smtp, dav, data-model]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T19:50:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-10T01:00:00Z }
 sources:
   - id: architecture
     resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
@@ -37,7 +37,13 @@ rows) it may send as.[^architecture]
   a copy in Sent unless the submission server is known to keep one itself
   (`internal/mail` `savesSent`: Gmail's and Microsoft's servers); it is a
   heuristic, so people can set `on` or `off`.[^docs-mcp]
-* `CheckedAt` and `CheckCode`: the last connection test's result.
+* `CheckedAt` and `CheckCode`: the last connection test's result, and
+  `Capabilities` what it found. A test is kept only when it tested the
+  stored settings exactly (servers, users, pins and passwords:
+  `testsStored`); saving a changed server clears `Capabilities` until the
+  next test (`serversChanged`).
+* `JMAPToken`: the JMAP server takes only an access token made at the
+  provider (for the web interface's wording).
 
 # Lifecycle
 
@@ -66,6 +72,11 @@ The API never returns passwords, only whether one is set (`has`).
   stolen session could point SMTP at its own server with a password of
   its own, then switch it to IMAP's. The connection test with an account
   id lays the request over the stored account and follows the same rule.
+* A pin belongs to its server: when a host (or the host of the JMAP or DAV
+  address, or the effective ManageSieve host) changes and the request
+  keeps the old pin, the pin is dropped (`dropStalePins`); a pin given
+  with the change is kept. The web form does the same for certificates
+  trusted in it.
 * After an account is updated or deleted (also when its user is deleted),
   control calls the hooks registered with `OnAccountChanged`;
   `internal/bridge` drops the account's pooled IMAP connections and cached

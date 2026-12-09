@@ -30,10 +30,12 @@ type DAV struct {
 	Pin         string
 }
 
-// JMAP is the JMAP server of an account; URL "" means none.
+// JMAP is the JMAP server of an account; URL "" means none. Token tells
+// that it takes only an access token made at the provider.
 type JMAP struct {
-	URL string
-	Pin string
+	URL   string
+	Pin   string
+	Token bool
 }
 
 // Sieve is the ManageSieve server of an account; Host "" means the IMAP
@@ -93,7 +95,7 @@ func accountOf(r accountRow) Account {
 		SMTP:       Endpoint{Host: r.SMTPHost, Port: r.SMTPPort, TLS: r.SMTPTLS, User: r.SMTPUser, Pin: r.SMTPPin},
 		DAV:        DAV{CalendarURL: r.DAVCalendarURL, ContactsURL: r.DAVContactsURL, User: r.DAVUser, Pin: r.DAVPin},
 		Protocol:   r.Protocol,
-		JMAP:       JMAP{URL: r.JMAPURL, Pin: r.JMAPPin},
+		JMAP:       JMAP{URL: r.JMAPURL, Pin: r.JMAPPin, Token: r.JMAPToken},
 		Sieve:      Sieve{Host: r.SieveHost, Port: r.SievePort, Pin: r.SievePin},
 		SecretIMAP: r.SecretIMAP, SecretSMTP: r.SecretSMTP, SecretDAV: r.SecretDAV, SecretJMAP: r.SecretJMAP,
 		SentCopy: r.SentCopy, SentFolder: r.SentFolder, DraftsFolder: r.DraftsFolder, TrashFolder: r.TrashFolder,
@@ -125,7 +127,7 @@ func (a Account) fill(row *accountRow) {
 	if row.Protocol == "" {
 		row.Protocol = ProtocolIMAP
 	}
-	row.JMAPURL, row.JMAPPin = a.JMAP.URL, a.JMAP.Pin
+	row.JMAPURL, row.JMAPPin, row.JMAPToken = a.JMAP.URL, a.JMAP.Pin, a.JMAP.Token
 	row.SieveHost, row.SievePort, row.SievePin = a.Sieve.Host, a.Sieve.Port, a.Sieve.Pin
 	row.SentCopy, row.SentFolder, row.DraftsFolder, row.TrashFolder = a.SentCopy, a.SentFolder, a.DraftsFolder, a.TrashFolder
 }
@@ -219,8 +221,10 @@ func putIdentities(ctx context.Context, r repos, accountID string, list []Identi
 }
 
 // UpdateAccount replaces the changeable fields and the identities of an
-// account of userID; an account of someone else is not found.
-func (s *Store) UpdateAccount(ctx context.Context, userID string, a Account) (Account, error) {
+// account of userID; an account of someone else is not found. The last
+// check is kept; clearCapabilities forgets the capabilities it found
+// (when a server changed, they are found again by the next test).
+func (s *Store) UpdateAccount(ctx context.Context, userID string, a Account, clearCapabilities bool) (Account, error) {
 	var out Account
 	err := s.tx(ctx, func(r repos) error {
 		row, err := r.accounts.Get(ctx, a.ID)
@@ -232,6 +236,9 @@ func (s *Store) UpdateAccount(ctx context.Context, userID string, a Account) (Ac
 		}
 		row, err = r.accounts.Update(ctx, a.ID, func(row *accountRow) error {
 			a.fill(row)
+			if clearCapabilities {
+				row.Capabilities = ""
+			}
 			return nil
 		})
 		if err != nil {

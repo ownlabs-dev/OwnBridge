@@ -48,9 +48,21 @@ func (x *session) emails(ctx context.Context, ids []string, props []string) (map
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	out := make(map[string]jmap.Email, len(list))
-	for _, e := range list {
-		if validJMAPID(e.ID) && slices.Contains(ids, e.ID) {
+	asked := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		asked[id] = true
+	}
+	out := make(map[string]jmap.Email, len(ids))
+	for i, e := range list {
+		if i%1024 == 1023 && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		// Only what was asked for, once: a server answering more is not
+		// read further than that.
+		if len(out) == len(asked) {
+			break
+		}
+		if validJMAPID(e.ID) && asked[e.ID] {
 			out[e.ID] = e
 		}
 	}
@@ -418,6 +430,34 @@ func (s *Service) Attachment(ctx context.Context, a *mail.Account, id string, in
 	return out, err
 }
 
+// maxThreadIDs is the most ids of a server's Thread looked at (the
+// newest): ten times what Thread returns, so duplicates and invalid ids
+// cannot make it read without bound.
+const maxThreadIDs = 10 * mail.MaxThread
+
+// threadIDs are the valid ids of a Thread's emailIds without duplicates,
+// at most MaxThread, the newest (the list is oldest first).
+func threadIDs(ctx context.Context, emailIDs []string) ([]string, error) {
+	if len(emailIDs) > maxThreadIDs {
+		emailIDs = emailIDs[len(emailIDs)-maxThreadIDs:]
+	}
+	seen := make(map[string]bool, len(emailIDs))
+	ids := make([]string, 0, min(len(emailIDs), mail.MaxThread))
+	// From the newest back, so the newest MaxThread are kept.
+	for i := len(emailIDs) - 1; i >= 0 && len(ids) < mail.MaxThread; i-- {
+		if (len(emailIDs)-1-i)%256 == 0 && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		tid := emailIDs[i]
+		if validJMAPID(tid) && !seen[tid] {
+			seen[tid] = true
+			ids = append(ids, tid)
+		}
+	}
+	slices.Reverse(ids)
+	return ids, nil
+}
+
 // Thread lists the conversation of a message (the server's Thread),
 // oldest first, at most MaxThread (the newest). The server knows the
 // whole thread, so stopped is always false.
@@ -440,17 +480,12 @@ func (s *Service) Thread(ctx context.Context, a *mail.Account, id string) ([]mai
 			}
 			for _, t := range ts {
 				if t.ID == e.ThreadID && len(t.EmailIDs) > 0 {
-					ids = nil
-					for _, tid := range t.EmailIDs {
-						if validJMAPID(tid) && !slices.Contains(ids, tid) {
-							ids = append(ids, tid)
-						}
+					if ids, err = threadIDs(ctx, t.EmailIDs); err != nil {
+						return err
 					}
+					break
 				}
 			}
-		}
-		if len(ids) > mail.MaxThread {
-			ids = ids[len(ids)-mail.MaxThread:]
 		}
 		es, err := x.emails(ctx, ids, summaryProperties)
 		if err != nil {

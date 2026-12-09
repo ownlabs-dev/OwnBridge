@@ -98,6 +98,10 @@ type accountRow struct {
 	// separated by spaces ("out_of_office quota shared …"; see
 	// control.Capabilities).
 	Capabilities string `db:"capabilities"`
+	// JMAPToken tells that the JMAP server takes only an access token
+	// made at the provider (as the address lookup found), so the web
+	// interface asks for that instead of a password.
+	JMAPToken bool `db:"jmap_token"`
 }
 
 // identityRow is a further sender address of an account.

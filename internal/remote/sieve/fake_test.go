@@ -44,6 +44,9 @@ type fakeServer struct {
 	raw map[string]string
 	// injectAfterStartTLS is sent right after the OK to STARTTLS.
 	injectAfterStartTLS string
+	// echoEncoded: a failed sign-in repeats what the client sent, as sent
+	// (base64).
+	echoEncoded bool
 }
 
 func startFake(t *testing.T, mode string) *fakeServer {
@@ -327,12 +330,14 @@ func (f *fakeServer) auth(fc *fakeConn, args []string) bool {
 		return true
 	}
 	var user, pass string
+	var sent []string // what the client sent, as sent
 	switch mech {
 	case "PLAIN":
 		if len(args) != 2 {
 			fc.write("NO \"initial response expected\"\r\n")
 			return true
 		}
+		sent = append(sent, args[1])
 		dec, _ := base64.StdEncoding.DecodeString(args[1])
 		parts := strings.Split(string(dec), "\x00")
 		if len(parts) != 3 {
@@ -348,6 +353,7 @@ func (f *fakeServer) auth(fc *fakeConn, args []string) bool {
 				return "", false
 			}
 			line = strings.Trim(strings.TrimRight(line, "\r\n"), `"`)
+			sent = append(sent, line)
 			dec, _ := base64.StdEncoding.DecodeString(line)
 			return string(dec), true
 		}
@@ -358,6 +364,13 @@ func (f *fakeServer) auth(fc *fakeConn, args []string) bool {
 		if pass, ok = read("Password:"); !ok {
 			return false
 		}
+	}
+	f.mu.Lock()
+	echo := f.echoEncoded
+	f.mu.Unlock()
+	if (user != testUser || pass != testPass) && echo {
+		fc.write(fmt.Sprintf("NO \"Authentication failed, got %s\"\r\n", strings.Join(sent, " ")))
+		return true
 	}
 	if user != testUser || pass != testPass {
 		// A careless server that repeats what it got.

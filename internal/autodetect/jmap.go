@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/ownlabs-dev/ownbridge/internal/netguard"
@@ -16,8 +17,23 @@ import (
 // password field holds the token and is sent as a Bearer token. Fastmail
 // documents its JMAP API for tokens made under Settings → Privacy &
 // Security → API tokens; app passwords are for IMAP, SMTP and DAV.
-var jmapTokenHosts = map[string]bool{
-	"api.fastmail.com": true,
+// The value is the provider's page where such a token is made ("" when
+// not known), linked from the form. Fastmail's address is from
+// knowledge of its settings, not checked against the live site.
+var jmapTokenHosts = map[string]string{
+	"api.fastmail.com": "https://app.fastmail.com/settings/security/tokens",
+}
+
+// JMAPTokenOnly tells whether the JMAP server of the session address
+// takes only an API token (not the password or app password of IMAP),
+// and the provider's page where one is made ("" when not known).
+func JMAPTokenOnly(sessionURL string) (bool, string) {
+	u, err := url.Parse(sessionURL)
+	if err != nil || u.Scheme != "https" {
+		return false, ""
+	}
+	page, ok := jmapTokenHosts[remote.NormalizeHost(u.Hostname())]
+	return ok, page
 }
 
 // jmapTokenPrefixes start API tokens that are recognised as such
@@ -29,7 +45,7 @@ var jmapTokenPrefixes = []string{"fmu1-"}
 // provider that takes only tokens, or a secret that is a known kind of
 // API token.
 func JMAPBearer(host, secret string) bool {
-	if jmapTokenHosts[remote.NormalizeHost(host)] {
+	if _, ok := jmapTokenHosts[remote.NormalizeHost(host)]; ok {
 		return true
 	}
 	for _, p := range jmapTokenPrefixes {

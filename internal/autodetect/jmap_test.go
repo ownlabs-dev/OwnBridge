@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/ownlabs-dev/ownbridge/internal/netguard"
@@ -87,5 +88,16 @@ func TestDiscoverJMAPWellKnown(t *testing.T) {
 	mode = "session"
 	if u, err := DiscoverJMAP(context.Background(), g, "ann@example.net"); err != nil || u != "" {
 		t.Fatalf("guarded = %q %v", u, err)
+	}
+}
+
+func TestJMAPTokenOnly(t *testing.T) {
+	if ok, page := JMAPTokenOnly("https://api.fastmail.com/jmap/session"); !ok || !strings.HasPrefix(page, "https://") {
+		t.Fatalf("fastmail: %v %q", ok, page)
+	}
+	for _, u := range []string{"https://mail.example.org/.well-known/jmap", "http://api.fastmail.com/jmap/session", "", "::"} {
+		if ok, page := JMAPTokenOnly(u); ok || page != "" {
+			t.Fatalf("%q: %v %q", u, ok, page)
+		}
 	}
 }

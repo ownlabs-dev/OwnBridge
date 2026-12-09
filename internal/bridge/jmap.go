@@ -20,8 +20,9 @@ var (
 // sessionURL as the driver does (jmapdriver.Creds: Bearer for providers
 // that take only API tokens), counts the mailboxes and reports what the
 // account offers: the out-of-office reply (VacationResponse), quota,
-// shared mailboxes (further mail accounts in the session), sender
-// identities (submission) and one search across all folders (mail).
+// sender identities (submission) and one search across all folders
+// (mail). Shared mailboxes (further mail accounts in the session) are not
+// offered: the driver cannot reach their folders yet.
 func TestJMAP(ctx context.Context, guard netguard.Policy, sessionURL string, c remote.Creds) (remote.TestResult, mail.Capabilities) {
 	r, f := jmap.Check(ctx, guard, jmapdriver.Creds(sessionURL, c))
 	if !r.OK {
@@ -30,7 +31,6 @@ func TestJMAP(ctx context.Context, guard netguard.Policy, sessionURL string, c r
 	return r, mail.Capabilities{
 		OutOfOffice:      f.VacationResponse,
 		Quota:            f.Quota,
-		Shared:           f.SharedMail,
 		SenderIdentities: f.Submission,
 		CrossFolderSort:  f.Mail,
 	}

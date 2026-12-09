@@ -70,8 +70,11 @@ it does not open the provider's web settings.
 - **JMAP** (modern mail access, [Usage.md](Usage.md#modern-mail-access-jmap)):
   OwnBridge fills in `https://api.fastmail.com/jmap/session` and uses it
   for the mail. Fastmail's JMAP takes only an **API token** (Settings →
-  Privacy & Security → API tokens), not the app password: enter the token
-  as the password for the modern mail access. OwnBridge sends it as a
+  Privacy & Security → API tokens), not the app password. When you add
+  the account, the connection step asks for this token and links to
+  `https://app.fastmail.com/settings/security/tokens` (**unverified**
+  address of that page); the account's page asks for the access token as
+  well. OwnBridge sends it as a
   Bearer token for `api.fastmail.com` and for tokens starting with
   `fmu1-`. Give the token access to mail, and to the vacation response
   for the out-of-office reply (**unverified** against Fastmail itself; the

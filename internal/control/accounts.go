@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
+	"reflect"
 	"strings"
 	"time"
 
@@ -48,9 +50,12 @@ type DAVInput struct {
 }
 
 // JMAPInput is the JMAP server as people enter it: its session address
-// ("" = none). It signs in with the IMAP user name.
+// ("" = none). It signs in with the IMAP user name. Token tells that the
+// server takes only an access token made at the provider (the address
+// lookup's jmap_token), so the web interface asks for that.
 type JMAPInput struct {
-	URL string `json:"url"`
+	URL   string `json:"url"`
+	Token bool   `json:"token"`
 }
 
 // SieveInput is the server of the out-of-office reply (ManageSieve) as
@@ -137,11 +142,12 @@ type DAVView struct {
 	Pin         string `json:"pin"`
 }
 
-// JMAPView is the JMAP server as callers see it.
+// JMAPView is the JMAP server as callers see it; Token as in JMAPInput.
 type JMAPView struct {
 	URL    string `json:"url"`
 	Pinned bool   `json:"pinned"`
 	Pin    string `json:"pin"`
+	Token  bool   `json:"token"`
 }
 
 // SieveView is the out-of-office server as callers see it: Host "" and
@@ -201,7 +207,7 @@ func (s *Service) accountView(acc store.Account, sp store.Space) Account {
 		IMAP: endpointView(acc.IMAP), SMTP: endpointView(acc.SMTP),
 		DAV:      DAVView{CalendarURL: acc.DAV.CalendarURL, ContactsURL: acc.DAV.ContactsURL, User: acc.DAV.User, Pinned: acc.DAV.Pin != "", Pin: acc.DAV.Pin},
 		Protocol: acc.Protocol,
-		JMAP:     JMAPView{URL: acc.JMAP.URL, Pinned: acc.JMAP.Pin != "", Pin: acc.JMAP.Pin},
+		JMAP:     JMAPView{URL: acc.JMAP.URL, Pinned: acc.JMAP.Pin != "", Pin: acc.JMAP.Pin, Token: acc.JMAP.Token},
 		Sieve:    SieveView{Host: acc.Sieve.Host, Port: acc.Sieve.Port, Pinned: acc.Sieve.Pin != "", Pin: acc.Sieve.Pin},
 		Has:      SecretsSet{IMAP: acc.SecretIMAP != "", SMTP: acc.SecretSMTP != "", DAV: acc.SecretDAV != "", JMAP: acc.SecretJMAP != ""},
 		SentCopy: acc.SentCopy, SentFolder: acc.SentFolder, DraftsFolder: acc.DraftsFolder, TrashFolder: acc.TrashFolder,
@@ -225,7 +231,7 @@ func inputOf(acc store.Account) AccountInput {
 		SMTP:     EndpointInput{Host: acc.SMTP.Host, Port: acc.SMTP.Port, TLS: acc.SMTP.TLS, User: acc.SMTP.User},
 		DAV:      DAVInput{CalendarURL: acc.DAV.CalendarURL, ContactsURL: acc.DAV.ContactsURL, User: acc.DAV.User},
 		Protocol: acc.Protocol,
-		JMAP:     JMAPInput{URL: acc.JMAP.URL},
+		JMAP:     JMAPInput{URL: acc.JMAP.URL, Token: acc.JMAP.Token},
 		Sieve:    SieveInput{Host: acc.Sieve.Host, Port: acc.Sieve.Port},
 		Pins:     Pins{IMAP: acc.IMAP.Pin, SMTP: acc.SMTP.Pin, DAV: acc.DAV.Pin, JMAP: acc.JMAP.Pin, Sieve: acc.Sieve.Pin},
 		SentCopy: acc.SentCopy, SentFolder: acc.SentFolder, DraftsFolder: acc.DraftsFolder, TrashFolder: acc.TrashFolder,
@@ -323,6 +329,7 @@ func validAccount(in AccountInput) (store.Account, error) {
 		if acc.JMAP.Pin, err = validPin(in.Pins.JMAP, "jmap"); err != nil {
 			return acc, err
 		}
+		acc.JMAP.Token = in.JMAP.Token
 	}
 	if h := strings.TrimSpace(in.Sieve.Host); h != "" {
 		if acc.Sieve.Host, err = validHost(h, "sieve"); err != nil {
@@ -682,17 +689,17 @@ func (s *Service) UpdateAccount(ctx context.Context, a Actor, id string, in Acco
 		return Account{}, err
 	}
 	acc.ID, acc.UserID = old.ID, old.UserID
+	dropStalePins(&acc, old)
 	if err := s.sealPasswords(ub, &acc, &old, in.Passwords); err != nil {
 		return Account{}, err
 	}
-	updated, err := s.store.UpdateAccount(ctx, a.UserID, acc)
+	updated, err := s.store.UpdateAccount(ctx, a.UserID, acc, serversChanged(old, acc))
 	if errors.Is(err, store.ErrNotFound) {
 		return Account{}, errAccountNotFound
 	}
 	if err != nil {
 		return Account{}, storeError(err)
 	}
-	updated.CheckedAt, updated.CheckCode = old.CheckedAt, old.CheckCode
 	s.accountChanged(updated.ID)
 	s.record(ctx, a, "account.update", updated.Address, "")
 	spaces, err := s.accountSpaces(ctx, a.UserID)
@@ -763,6 +770,7 @@ func (s *Service) TestAccount(ctx context.Context, a Actor, in TestAccountInput)
 		}
 		old = &o
 		acc.ID = o.ID
+		dropStalePins(&acc, o)
 	} else {
 		// Sealed only for this test and dropped afterwards.
 		acc.ID = store.NewID()
@@ -790,12 +798,68 @@ func (s *Service) TestAccount(ctx context.Context, a Actor, in TestAccountInput)
 		return TestReport{}, coded(Unavailable, "test_failed", "the connection test could not be run; try again")
 	}
 	rep = scrubReport(rep, t)
-	if old != nil {
+	// The result is the account's only when the stored settings were
+	// tested: a test of changed, unsaved settings (another server, user,
+	// pin or password) says nothing about what is stored, and keeping its
+	// capabilities would offer tools the stored account may not have.
+	if old != nil && s.testsStored(ub, *old, t) {
 		if err := s.store.SetAccountCheck(ctx, old.ID, s.now(), rep.firstFailure(acc.Protocol), rep.Capabilities.names()); err != nil {
 			slog.Warn("could not keep the result of a connection test", "err", err)
 		}
 	}
 	return rep, nil
+}
+
+// testsStored tells whether t is exactly what a test of the stored
+// account old would check: the same servers, users, pins and passwords.
+func (s *Service) testsStored(ub *secrets.UserBox, old store.Account, t AccountTest) bool {
+	stored, err := s.testOf(ub, old)
+	return err == nil && reflect.DeepEqual(stored, t)
+}
+
+// serversChanged tells whether a server setting of the account changed
+// (the way mail is reached, a host, port, TLS mode, user or address of
+// IMAP, SMTP, calendars and contacts, JMAP or ManageSieve; not pins or
+// passwords): what the last connection test found is then not known for
+// the new settings.
+func serversChanged(old, acc store.Account) bool {
+	unpinned := func(e store.Endpoint) store.Endpoint { e.Pin = ""; return e }
+	return old.Protocol != acc.Protocol ||
+		unpinned(old.IMAP) != unpinned(acc.IMAP) || unpinned(old.SMTP) != unpinned(acc.SMTP) ||
+		old.DAV.CalendarURL != acc.DAV.CalendarURL || old.DAV.ContactsURL != acc.DAV.ContactsURL || old.DAV.User != acc.DAV.User ||
+		old.JMAP.URL != acc.JMAP.URL ||
+		unpinned(sieveServer(old)) != unpinned(sieveServer(acc))
+}
+
+// dropStalePins removes from acc the pins kept from old for a server
+// whose address changed: a pin belongs to the server whose certificate
+// was confirmed. A pin given anew with the change (confirmed for the new
+// server in its connection test) is kept.
+func dropStalePins(acc *store.Account, old store.Account) {
+	if acc.IMAP.Pin == old.IMAP.Pin && acc.IMAP.Host != old.IMAP.Host {
+		acc.IMAP.Pin = ""
+	}
+	if acc.SMTP.Pin == old.SMTP.Pin && acc.SMTP.Host != old.SMTP.Host {
+		acc.SMTP.Pin = ""
+	}
+	if acc.DAV.Pin == old.DAV.Pin && (urlHost(acc.DAV.CalendarURL) != urlHost(old.DAV.CalendarURL) || urlHost(acc.DAV.ContactsURL) != urlHost(old.DAV.ContactsURL)) {
+		acc.DAV.Pin = ""
+	}
+	if acc.JMAP.Pin == old.JMAP.Pin && urlHost(acc.JMAP.URL) != urlHost(old.JMAP.URL) {
+		acc.JMAP.Pin = ""
+	}
+	if acc.Sieve.Pin == old.Sieve.Pin && sieveServer(*acc).Host != sieveServer(old).Host {
+		acc.Sieve.Pin = ""
+	}
+}
+
+// urlHost is the host of a server address ("" for none).
+func urlHost(s string) string {
+	u, err := url.Parse(s)
+	if err != nil {
+		return s
+	}
+	return strings.ToLower(u.Hostname())
 }
 
 // testOf opens the passwords of acc (sealed, ID set) for a test.

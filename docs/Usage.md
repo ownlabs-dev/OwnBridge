@@ -88,6 +88,15 @@ password. Trusting a new certificate of the same server, and changing
 other settings, keeps the stored passwords. After any change, programs use
 the new settings with their next call.
 
+A trusted certificate belongs to its server: when you change a server's
+name (or the address of the modern mail access, calendars or contacts),
+the certificate trusted for the old one is dropped, and the check asks
+again if the new server needs it. Changing a server also forgets what the
+last check found it offers (out-of-office reply, storage, shared
+mailboxes) until you check the connection again. Checking changed
+settings before saving them shows the result, but keeps the account's
+stored result until the settings are saved and checked.
+
 ### Modern mail access (JMAP)
 
 Some providers offer a newer way for mail programs to reach the mail
@@ -105,11 +114,16 @@ yourself. IMAP and SMTP stay part of the account and are checked as well.
 - **Fastmail** takes only an **API token** there, not an app password:
   create one in Fastmail under Settings → Privacy & Security → API tokens
   (with access to mail and, for the out-of-office reply, to the vacation
-  response) and enter it as the password for the modern mail access.
+  response). When the address lookup finds such a provider, the
+  connection step asks for the **access token from your provider** right
+  away, with a link to the page where it is made. The account remembers
+  that, and its page asks for the access token too (leave it empty to keep
+  the stored one); on its own it is entered as the password for the modern
+  mail access.
   OwnBridge sends it as a token ([Providers.md](Providers.md#fastmail)).
-- What the server offers besides mail (out-of-office reply, storage,
-  shared mailboxes) comes from the JMAP server itself; no ManageSieve is
-  needed.
+- What the server offers besides mail (out-of-office reply, storage)
+  comes from the JMAP server itself; no ManageSieve is needed. Shared
+  mailboxes are not offered for these accounts yet.
 - The tools are the same; how JMAP accounts differ in detail (message ids,
   one search across all folders, the sent copy) is in
   [MCP.md](MCP.md#accounts-over-jmap).
@@ -130,7 +144,9 @@ yourself. IMAP and SMTP stay part of the account and are checked as well.
   checked and whether it worked.
 - **Server of the out-of-office reply**: OwnBridge looks for it on the
   incoming mail server (port 4190). Enter it only if your provider names
-  another one; their help may call it ManageSieve.
+  another one; their help may call it ManageSieve. The connection check
+  waits for it at most about 5 seconds longer than for the other servers;
+  one that does not answer by then counts as not there.
 
 ### Out-of-office reply, shared mailboxes and storage
 
@@ -151,10 +167,16 @@ offers**; check the connection again after your provider adds something.
   replaces them: change the reply there instead.
 - **Shared mailboxes**: mailboxes other people share with the account, and
   public ones, are listed after the account in `list_mailboxes` with what
-  the server allows there (read, or read and write). Their folders appear
-  among the account's folders (e.g. `shared/bob@example.com/Projects`), so
+  the server allows there (read, or read and write: write only when at
+  least one of its folders allows all of it). Their folders appear among
+  the account's folders (e.g. `shared/bob@example.com/Projects`), so
   programs search and read them like the account's own, within the
-  account's rights in the space.
+  account's rights in the space and each folder's own rights on the
+  server: OwnBridge refuses a change a shared folder does not allow before
+  asking the server. OwnBridge looks the shared folders up only when a
+  call needs them and reuses what it found for a minute. On a server that
+  lists too many of them, they are left out and the account's own folders
+  keep working (changes that name messages in them say so).
 - **Storage**: how much of the mailbox is used and allowed, in
   `list_mailboxes`.
 

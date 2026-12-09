@@ -530,6 +530,9 @@
   "M/f6IO": {
     "defaultMessage": "Password for calendars and contacts"
   },
+  "M1i4Dl": {
+    "defaultMessage": "Enter the access token from your provider."
+  },
   "M2t4XD": {
     "defaultMessage": "Enter an e-mail address."
   },
@@ -654,6 +657,9 @@
   "Q67plj": {
     "defaultMessage": "Out-of-office reply"
   },
+  "QJ7Thp": {
+    "defaultMessage": "Your provider lets other programs into the modern mail access only with an access token, not with your password. Create one there that may use mail and the out-of-office reply, and paste it here."
+  },
   "QOxktD": {
     "defaultMessage": "Servers"
   },
@@ -751,6 +757,9 @@
   "Tep46M": {
     "defaultMessage": "Connect a program"
   },
+  "TfEdGd": {
+    "defaultMessage": "Your provider lets other programs into the modern mail access only with an access token. One is stored; leave this empty to keep it, or paste a new one."
+  },
   "TgAfmE": {
     "defaultMessage": "This space has no accounts."
   },
@@ -829,6 +838,9 @@
   },
   "Wluf5S": {
     "defaultMessage": "“{subject}” is not sent and is deleted. The program that wrote it is not told."
+  },
+  "WrVOmg": {
+    "defaultMessage": "Create an access token at your provider"
   },
   "WxQ+sk": {
     "defaultMessage": "A stored password couldn’t be opened. Enter it again."
@@ -1094,6 +1106,9 @@
   },
   "fBg+7V": {
     "defaultMessage": "Navigation"
+  },
+  "fFfsM9": {
+    "defaultMessage": "Access token from your provider"
   },
   "fTHhSB": {
     "defaultMessage": "New password"

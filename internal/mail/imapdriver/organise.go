@@ -10,6 +10,7 @@ import (
 
 	"github.com/ownlabs-dev/ownbridge/internal/mail"
 	"github.com/ownlabs-dev/ownbridge/internal/mail/mailid"
+	"github.com/ownlabs-dev/ownbridge/internal/remote/imap"
 )
 
 // warnNoExpunge: without UIDPLUS a server can only remove all messages
@@ -42,15 +43,18 @@ func (x *session) groups(ctx context.Context, ids []string, res *mail.Result) ([
 		}
 		parsed[i] = id
 	}
-	fl, err := x.list(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var out []*group
 	byKey := map[string]*group{}
 	for i, id := range parsed {
-		f, ok := fl.byServer(id.Folder)
-		if id.Account != x.a.Addr() || !ok || f.noSelect {
+		if id.Account != x.a.Addr() {
+			res.NotFound = append(res.NotFound, ids[i])
+			continue
+		}
+		f, ok, err := x.folderByServer(ctx, id.Folder)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || f.noSelect {
 			res.NotFound = append(res.NotFound, ids[i])
 			continue
 		}
@@ -67,6 +71,39 @@ func (x *session) groups(ctx context.Context, ids []string, res *mail.Result) ([
 		}
 	}
 	return out, nil
+}
+
+// allowed refuses the call when one of the folders of gs does not give
+// the right need (only shared folders with known rights can lack one).
+func allowed(gs []*group, need func(imap.Rights) bool) error {
+	for _, g := range gs {
+		if !g.f.allows(need) {
+			return errNoRight
+		}
+	}
+	return nil
+}
+
+// flagRights is what changing add and remove needs: s for \Seen, t for
+// \Deleted, w for every other flag and keyword.
+func flagRights(add, remove []goimap.Flag) func(imap.Rights) bool {
+	return func(r imap.Rights) bool {
+		for _, f := range append(slices.Clone(add), remove...) {
+			switch {
+			case strings.EqualFold(string(f), string(goimap.FlagSeen)):
+				if !r.Seen {
+					return false
+				}
+			case strings.EqualFold(string(f), string(goimap.FlagDeleted)):
+				if !r.DeleteMessages {
+					return false
+				}
+			case !r.Flags:
+				return false
+			}
+		}
+		return true
+	}
 }
 
 // settle records the uids of g that a change reached as done and the rest
@@ -146,6 +183,10 @@ func (s *Service) SetFlags(ctx context.Context, a *mail.Account, ids []string, f
 		if err != nil {
 			return err
 		}
+		x.warnTo(&res)
+		if err := allowed(gs, flagRights(add, remove)); err != nil {
+			return err
+		}
 		for _, g := range gs {
 			existing, err := x.openGroup(g)
 			if err != nil {
@@ -206,17 +247,22 @@ func (s *Service) copyOrMove(ctx context.Context, a *mail.Account, ids []string,
 	res := mail.NewResult()
 	res.Moved = map[string]string{}
 	err := s.with(ctx, a, func(x *session) error {
-		fl, err := x.list(ctx)
-		if err != nil {
-			return err
-		}
-		dst, err := fl.find(folder)
+		dst, err := x.findFolder(ctx, folder)
 		if err != nil {
 			return err
 		}
 		gs, err := x.groups(ctx, ids, &res)
 		if err != nil {
 			return err
+		}
+		x.warnTo(&res)
+		if !dst.allows(canInsert) {
+			return errNoRight
+		}
+		if move {
+			if err := allowed(gs, canRemove); err != nil {
+				return err
+			}
 		}
 		for _, g := range gs {
 			if g.f.server == dst.server {
@@ -325,6 +371,10 @@ func (s *Service) Delete(ctx context.Context, a *mail.Account, ids []string, per
 		}
 		gs, err := x.groups(ctx, ids, &res)
 		if err != nil {
+			return err
+		}
+		x.warnTo(&res)
+		if err := allowed(gs, canRemove); err != nil {
 			return err
 		}
 		trash, hasTrash := fl.role(mail.RoleTrash)

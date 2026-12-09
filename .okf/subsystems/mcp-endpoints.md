@@ -72,8 +72,8 @@ in 5 minutes; 4 concurrent tool calls per account (`429` with
 
 # Output
 
-Answers with text written by others (folder names included) are fenced
-as data
+Answers with text written by others (folder names and the out-of-office
+reply's subject and text included) are fenced as data
 ([Untrusted content](/concepts/untrusted-content.md)); errors are fixed
 sentences.
 

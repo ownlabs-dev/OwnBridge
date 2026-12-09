@@ -3,6 +3,7 @@ package sieve
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
@@ -128,6 +129,33 @@ func TestAuthFailureHidesPassword(t *testing.T) {
 			r, _ := Test(t.Context(), remotetest.Guard(), cr)
 			if r.Code != remote.CodeAuth || strings.Contains(r.Detail, cr.Password) || r.Cert == nil {
 				t.Fatalf("result = %+v", r)
+			}
+		})
+	}
+}
+
+// A server that repeats the sign-in data as the client sent it (base64:
+// the PLAIN response, the LOGIN user name and password) does not get them
+// into error texts either.
+func TestAuthFailureHidesEncodedSecrets(t *testing.T) {
+	for _, mech := range []string{"PLAIN", "LOGIN"} {
+		t.Run(mech, func(t *testing.T) {
+			f := startFake(t, remote.TLSStartTLS)
+			f.set(func() { f.sasl, f.echoEncoded = mech, true })
+			cr := f.creds()
+			cr.Password = "wrong-Secret-123"
+			b64 := base64.StdEncoding.EncodeToString
+			encoded := []string{b64([]byte("\x00" + cr.Username + "\x00" + cr.Password)), b64([]byte(cr.Username)), b64([]byte(cr.Password))}
+			_, err := Dial(t.Context(), remotetest.Guard(), cr)
+			e := wantCode(t, err, remote.CodeAuth)
+			if !strings.Contains(e.Detail, "Authentication failed, got") {
+				t.Fatalf("detail = %q", e.Detail)
+			}
+			r, _ := Test(t.Context(), remotetest.Guard(), cr)
+			for _, s := range encoded {
+				if strings.Contains(err.Error(), s) || strings.Contains(r.Detail, s) {
+					t.Fatalf("error shows %q: %v / %q", s, err, r.Detail)
+				}
 			}
 		})
 	}

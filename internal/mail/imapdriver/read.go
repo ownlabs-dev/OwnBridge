@@ -59,11 +59,10 @@ func (x *session) locate(ctx context.Context, s string) (mailid.ID, folderInfo, 
 	if id.Account != x.a.Addr() {
 		return mailid.ID{}, folderInfo{}, mail.ErrNotFound
 	}
-	fl, err := x.list(ctx)
+	f, ok, err := x.folderByServer(ctx, id.Folder)
 	if err != nil {
 		return mailid.ID{}, folderInfo{}, err
 	}
-	f, ok := fl.byServer(id.Folder)
 	if !ok || f.noSelect {
 		return mailid.ID{}, folderInfo{}, mail.ErrNotFound
 	}

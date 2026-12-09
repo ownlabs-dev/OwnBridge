@@ -115,14 +115,19 @@ type ServerSettings struct {
 // Detected are the settings found for an address. Source tells where
 // they came from (e.g. "builtin", "srv", "autoconfig"). JMAPURL is the
 // JMAP session address when the domain announces one (/.well-known/jmap),
-// "" otherwise.
+// "" otherwise. JMAPToken tells that this JMAP server takes only an API
+// token made at the provider (not the password of the other servers);
+// JMAPTokenURL is the provider's page where it is made, "" when not
+// known.
 type Detected struct {
-	IMAP       ServerSettings `json:"imap"`
-	SMTP       ServerSettings `json:"smtp"`
-	CalDAVURL  string         `json:"caldav_url"`
-	CardDAVURL string         `json:"carddav_url"`
-	JMAPURL    string         `json:"jmap_url"`
-	Source     string         `json:"source"`
+	IMAP         ServerSettings `json:"imap"`
+	SMTP         ServerSettings `json:"smtp"`
+	CalDAVURL    string         `json:"caldav_url"`
+	CardDAVURL   string         `json:"carddav_url"`
+	JMAPURL      string         `json:"jmap_url"`
+	JMAPToken    bool           `json:"jmap_token"`
+	JMAPTokenURL string         `json:"jmap_token_url"`
+	Source       string         `json:"source"`
 }
 
 // Remote talks to mail servers on behalf of the web interface: the

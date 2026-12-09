@@ -48,7 +48,7 @@ func (t *tools) oooBackend(ctx context.Context, g *control.AccountGrant) (mail.B
 }
 
 func (t *tools) registerOutOfOffice(s *sdk.Server) {
-	add(t, s, &sdk.Tool{
+	addData(t, s, &sdk.Tool{
 		Name:        "get_out_of_office",
 		Description: "Show the out-of-office reply of your mailbox, or of one you manage.",
 		Annotations: annotations("Show out-of-office reply", true, false, true),
@@ -74,7 +74,7 @@ func (t *tools) registerOutOfOffice(s *sdk.Server) {
 		Zone    string `json:"zone,omitempty" jsonschema:"offset the days are in, e.g. +0100; omit for the server's"`
 		Days    int    `json:"days,omitempty" jsonschema:"days between two replies to the same sender (default 7)"`
 	}
-	add(t, s, &sdk.Tool{
+	addData(t, s, &sdk.Tool{
 		Name:        "set_out_of_office",
 		Description: "Turn the out-of-office reply of your mailbox, or of one you manage, on (with text and optional days) or off. Turning it on needs the right to send mail to anyone, since it answers every sender.",
 		Annotations: annotations("Set out-of-office reply", false, false, true),

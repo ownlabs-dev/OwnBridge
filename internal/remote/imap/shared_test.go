@@ -418,3 +418,32 @@ func TestSharedCancelled(t *testing.T) {
 		t.Fatal("no error after cancel")
 	}
 }
+
+// A mailbox is "write" only when one folder allows all of it by itself.
+func TestSharedMailboxAccess(t *testing.T) {
+	mb := func(rights ...string) SharedMailbox {
+		var m SharedMailbox
+		for _, r := range rights {
+			f := SharedFolder{Name: r}
+			if r != "?" {
+				f.Rights = ParseRights(r)
+			}
+			m.Folders = append(m.Folders, f)
+			m.Rights = m.Rights.union(f.Rights)
+		}
+		return m
+	}
+	for _, c := range []struct {
+		m    SharedMailbox
+		want []string
+	}{
+		{mb("lrswi", "lrte"), []string{"read"}},
+		{mb("lr", "lrswite"), []string{"read", "write"}},
+		{mb("l", "?"), nil},
+		{mb("l", "lr"), []string{"read"}},
+	} {
+		if got := c.m.Access(); !slices.Equal(got, c.want) {
+			t.Errorf("%v: access %v, want %v (union %v)", folderNames(c.m), got, c.want, c.m.Rights.Access())
+		}
+	}
+}

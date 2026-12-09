@@ -25,6 +25,10 @@ type folderInfo struct {
 	name     string // with "/" between levels
 	role     string
 	noSelect bool
+	// rights are the signed-in user's rights in a shared folder (Known
+	// only where the server has ACL); the account's own folders have
+	// none and allow everything the server allows.
+	rights imap.Rights
 }
 
 // folderList is the account's folders, INBOX first, then by name.
@@ -42,8 +46,9 @@ func programName(server string, delim rune) string {
 	return strings.ReplaceAll(server, string(delim), "/")
 }
 
-// list lists the folders once per call, with roles (SPECIAL-USE or names,
-// then the account's overrides).
+// list lists the account's own folders once per call, with roles
+// (SPECIAL-USE or names, then the account's overrides). The shared
+// folders come with listAll, only where a call needs them.
 func (x *session) list(ctx context.Context) (*folderList, error) {
 	if x.folders != nil {
 		return x.folders, nil
@@ -87,11 +92,6 @@ func (x *session) list(ctx context.Context) (*folderList, error) {
 		}
 		return strings.Compare(a.name, b.name)
 	})
-	if x.a.Caps.Shared {
-		if err := x.addShared(ctx, fl); err != nil {
-			return nil, err
-		}
-	}
 	for role, override := range map[string]string{mail.RoleSent: x.a.SentFolder, mail.RoleDrafts: x.a.DraftsFolder, mail.RoleTrash: x.a.TrashFolder} {
 		if override == "" {
 			continue
@@ -119,13 +119,9 @@ func (x *session) list(ctx context.Context) (*folderList, error) {
 // addShared appends the folders of shared and other people's mailboxes
 // the account may read (imap.SharedMailboxes, as list_mailboxes shows
 // them) after its own, under their server names with "/" between levels
-// ("shared/bob@example.com/Projects"), without roles: list_mailboxes says
-// their folders are among the account's.
-func (x *session) addShared(ctx context.Context, fl *folderList) error {
-	list, err := imap.SharedMailboxes(ctx, x.conn)
-	if err != nil {
-		return x.remoteFail(err)
-	}
+// ("shared/bob@example.com/Projects"), with their rights and without
+// roles: list_mailboxes says their folders are among the account's.
+func (fl *folderList) addShared(list imap.SharedList) {
 	for _, mb := range list.Mailboxes {
 		for _, f := range mb.Folders {
 			if !validServerName(f.Server) || fl.index(f.Server) >= 0 {
@@ -134,10 +130,9 @@ func (x *session) addShared(ctx context.Context, fl *folderList) error {
 			if f.Rights.Known && !f.Rights.CanRead() {
 				continue
 			}
-			fl.all = append(fl.all, folderInfo{server: f.Server, name: programName(f.Server, f.Delim)})
+			fl.all = append(fl.all, folderInfo{server: f.Server, name: programName(f.Server, f.Delim), rights: f.Rights})
 		}
 	}
-	return nil
 }
 
 // validServerName: a folder name from the server that fits in ids and
@@ -267,7 +262,7 @@ func (x *session) open(server string) (uint32, error) {
 func (s *Service) Folders(ctx context.Context, a *mail.Account) ([]mail.Folder, error) {
 	var out []mail.Folder
 	err := s.with(ctx, a, func(x *session) error {
-		fl, err := x.list(ctx)
+		fl, err := x.listAll(ctx)
 		if err != nil {
 			return err
 		}
@@ -327,6 +322,8 @@ func (s *Service) CreateFolder(ctx context.Context, a *mail.Account, name string
 		if err != nil {
 			return err
 		}
+		// Names among the shared folders are left to the server, which
+		// refuses them: no scan of the shared folders for a new name.
 		if fl.index(name) >= 0 || fl.index(server) >= 0 {
 			return mail.ErrExists
 		}
@@ -338,27 +335,32 @@ func (s *Service) CreateFolder(ctx context.Context, a *mail.Account, name string
 // RenameFolder renames a folder (and those below it, as IMAP RENAME).
 func (s *Service) RenameFolder(ctx context.Context, a *mail.Account, from, to string) error {
 	return s.with(ctx, a, func(x *session) error {
-		fl, err := x.list(ctx)
-		if err != nil {
-			return err
-		}
 		if err := checkFolderName(from); err != nil {
 			return err
 		}
-		i := fl.index(from)
+		fl, i, err := x.folderIndex(ctx, from)
+		if err != nil {
+			return err
+		}
 		if i < 0 {
 			return mail.ErrNotFound
+		}
+		src := fl.all[i]
+		if !src.allows(canDeleteFolder) {
+			return errNoRight
 		}
 		server, err := fl.serverName(to)
 		if err != nil {
 			return err
 		}
+		// Names among the shared folders are left to the server, which
+		// refuses them: no scan of the shared folders for a new name.
 		if fl.index(to) >= 0 || fl.index(server) >= 0 {
 			return mail.ErrExists
 		}
 		x.selected = ""
 		x.conn.AllowControl()
-		return x.fail(x.c.Rename(fl.all[i].server, server, nil).Wait())
+		return x.fail(x.c.Rename(src.server, server, nil).Wait())
 	})
 }
 
@@ -366,19 +368,21 @@ func (s *Service) RenameFolder(ctx context.Context, a *mail.Account, from, to st
 // deleted.
 func (s *Service) DeleteFolder(ctx context.Context, a *mail.Account, name string) error {
 	return s.with(ctx, a, func(x *session) error {
-		fl, err := x.list(ctx)
-		if err != nil {
-			return err
-		}
 		if err := checkFolderName(name); err != nil {
 			return err
 		}
-		i := fl.index(name)
+		fl, i, err := x.folderIndex(ctx, name)
+		if err != nil {
+			return err
+		}
 		if i < 0 {
 			return mail.ErrNotFound
 		}
 		if strings.EqualFold(fl.all[i].server, "INBOX") {
 			return invalid("INBOX cannot be deleted")
+		}
+		if !fl.all[i].allows(canDeleteFolder) {
+			return errNoRight
 		}
 		x.selected = ""
 		if x.c.Mailbox() != nil && x.c.Mailbox().Name == fl.all[i].server {
