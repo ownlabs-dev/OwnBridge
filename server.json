@@ -2,13 +2,13 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ownlabs-dev/ownbridge",
   "title": "OwnBridge",
-  "description": "Your existing mail, calendar and contact accounts through your own OwnBridge server: search, read, organise and send mail, manage events and contacts.",
+  "description": "Your existing mail, calendar and contacts for AI programs: read, sort and send mail, plan events.",
   "version": "0.0.0",
   "repository": {
-    "url": "https://github.com/ownlabs-dev/ownbridge",
+    "url": "https://github.com/ownlabs-dev/OwnBridge",
     "source": "github"
   },
-  "websiteUrl": "https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Usage.md#connecting-ai-programs",
+  "websiteUrl": "https://github.com/ownlabs-dev/OwnBridge/blob/main/docs/Usage.md#connecting-ai-programs",
   "remotes": [
     {
       "type": "streamable-http",
