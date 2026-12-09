@@ -1,0 +1,710 @@
+/* The sidebar: a rail of tiles (the whole server, each domain, the
+   server's own pages) and a column with the rows of the selected tile.
+
+   The rail and the column are dark in both themes. color-scheme: dark
+   makes ui-sdk's own tokens (menus, tooltips) resolve to their dark values inside it. */
+.sidebar {
+  --side-rail: oklch(0.235 0.045 264);
+  --side-column: oklch(0.285 0.045 264);
+  --side-fill: oklch(0.375 0.06 264);
+  --side-hover: oklch(0.33 0.05 264);
+  --side-text: oklch(0.93 0.015 264);
+  --side-muted: oklch(0.78 0.03 264);
+  --side-line: oklch(0.6 0.04 264);
+  --side-focus: oklch(0.78 0.12 255);
+  --side-ok: oklch(0.74 0.16 150);
+  --side-warn: oklch(0.82 0.15 78);
+
+  color-scheme: dark;
+  display: flex;
+  height: 100%;
+  color: var(--side-text);
+  font-size: 0.875rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sidebar {
+    --side-rail: oklch(0.15 0.012 264);
+    --side-column: oklch(0.195 0.014 264);
+    --side-fill: oklch(0.31 0.03 264);
+    --side-hover: oklch(0.25 0.02 264);
+  }
+}
+
+/* Every rail item is a row: a square face, then a name that shows while the rail is expanded.
+   Collapsed, the rail is exactly one face wide and clips the names. */
+.rail {
+  --rail-pad: 0.875rem;
+
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.625rem;
+  width: 4.25rem;
+  padding: 0.875rem var(--rail-pad) 0.75rem;
+  /* Only scrolls as a whole when the window is too short even for a few domains (see .rail-scroll). */
+  overflow: hidden auto;
+  background: var(--side-rail);
+  scrollbar-width: none;
+  transition: width 180ms ease-out;
+}
+
+.rail[data-expanded] {
+  width: 14rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail,
+  .tile-label,
+  .rail-brand-name {
+    transition: none;
+  }
+}
+
+/* OwnBridge's mark at the top of the rail, one tile wide; the wordmark beside it shows with the names. */
+.rail-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 2.5rem;
+  margin-bottom: 0.25rem;
+  border-radius: 0.75rem;
+  color: var(--side-text);
+  text-decoration: none;
+}
+
+.rail-brand-face {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.rail-brand .brand-mark {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.rail-brand-name {
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 0.625rem 0.5rem;
+  opacity: 0;
+  white-space: nowrap;
+  transition: opacity 120ms ease-out;
+}
+
+.rail[data-expanded] .rail-brand-name {
+  opacity: 1;
+}
+
+.rail-brand:focus-visible {
+  outline: 2px solid var(--side-focus);
+  outline-offset: 2px;
+}
+
+.rail-nav [data-slot='navigation-menu-list'] {
+  align-items: stretch;
+  gap: 0.625rem;
+}
+
+.rail-nav [data-slot='navigation-menu-item'] {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Overview and Add stay at the top, the server's own pages and the account at the bottom; only the
+   domains between them scroll. */
+.rail-top,
+.rail-bottom {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.rail-bottom {
+  margin-top: auto;
+}
+
+/* The scroll area reaches into the rail's padding so focus rings, outlines and status dots of the
+   tiles at its edges are not cut off. */
+.rail-scroll {
+  --rail-fade: 1.5rem;
+
+  flex: 0 1 auto;
+  /* About two and a half domains stay visible, however short the window is. */
+  min-height: 7.5rem;
+  margin: -0.375rem calc(-1 * var(--rail-pad));
+  padding: 0.375rem var(--rail-pad);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* A tile scrolled into view (the selected domain) stays clear of the faded edges. */
+  scroll-padding-block: calc(var(--rail-fade) + 0.375rem);
+}
+
+.rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rail-scroll[data-more-above] {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--rail-fade));
+}
+
+.rail-scroll[data-more-below] {
+  mask-image: linear-gradient(to top, transparent, #000 var(--rail-fade));
+}
+
+.rail-scroll[data-more-above][data-more-below] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--rail-fade),
+    #000 calc(100% - var(--rail-fade)),
+    transparent
+  );
+}
+
+/* A line between the fixed groups and the domains once the list scrolls. The space for it is always
+   there, so the list keeps its height (and the selected domain its place) when the line appears. */
+.rail-top {
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid transparent;
+}
+
+.rail-bottom {
+  padding-top: 0.625rem;
+  border-top: 1px solid transparent;
+}
+
+.rail:has(.rail-scroll[data-more-above], .rail-scroll[data-more-below]) :is(.rail-top, .rail-bottom) {
+  border-color: color-mix(in oklch, var(--side-line) 35%, transparent);
+}
+
+.sidebar .tile {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: 2.5rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  box-shadow: none;
+  color: var(--side-muted);
+  font: 600 0.875rem/1 var(--ui-font-sans);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sidebar .tile::before,
+.sidebar .tile::after {
+  content: none;
+}
+
+.tile-face {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  font: 700 0.875rem/1 var(--ui-font-sans);
+  letter-spacing: 0.01em;
+}
+
+.tile-face svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.tile-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 0.75rem 0.5rem;
+  color: var(--side-text);
+  font-weight: 550;
+  opacity: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: opacity 120ms ease-out;
+}
+
+.rail[data-expanded] .tile-label {
+  opacity: 1;
+}
+
+.sidebar .tile:hover {
+  background: var(--side-hover);
+  color: var(--side-text);
+}
+
+.sidebar .tile[data-kind='all'] .tile-face {
+  background: var(--side-fill);
+  color: var(--side-text);
+}
+
+/* Each domain keeps one of six colours (data-hue, set below); the default is the first. */
+.tile-face {
+  --tile-hue: 70;
+}
+
+.tile[data-kind='family'] .tile-face {
+  background: oklch(0.84 0.09 var(--tile-hue));
+  color: oklch(0.27 0.06 var(--tile-hue));
+}
+
+.tile[data-kind='family']:hover .tile-face {
+  background: oklch(0.9 0.07 var(--tile-hue));
+}
+
+.tile-face[data-hue='1'] {
+  --tile-hue: 25;
+}
+.tile-face[data-hue='2'] {
+  --tile-hue: 305;
+}
+.tile-face[data-hue='3'] {
+  --tile-hue: 160;
+}
+.tile-face[data-hue='4'] {
+  --tile-hue: 235;
+}
+.tile-face[data-hue='5'] {
+  --tile-hue: 120;
+}
+
+.sidebar .tile[data-kind='add'] .tile-face,
+.sidebar .tile[data-kind='account'] .tile-face {
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-inline: 0.125rem;
+}
+
+.sidebar .tile[data-kind='add'] .tile-face {
+  border: 1.5px dashed var(--side-line);
+  border-radius: 0.625rem;
+}
+
+.sidebar .tile[data-kind='account'] .tile-face {
+  border: 1.5px solid var(--side-line);
+  border-radius: 50%;
+  background: var(--side-hover);
+  color: var(--side-text);
+  font-size: 0.8125rem;
+}
+
+.sidebar .tile[data-kind='entry'][data-current] {
+  background: var(--side-fill);
+  color: var(--side-text);
+}
+
+.sidebar .tile[data-kind='toggle'] {
+  height: 2.25rem;
+}
+
+.sidebar .tile[data-kind='toggle'] .tile-face {
+  height: 2.25rem;
+}
+
+.sidebar .tile[data-kind='toggle'] .tile-label {
+  color: var(--side-muted);
+  font-weight: 500;
+}
+
+.sidebar .tile[data-kind='all'][data-current] .tile-face,
+.sidebar .tile[data-kind='family'][data-current] .tile-face {
+  outline: 2px solid var(--side-text);
+  outline-offset: 2px;
+}
+
+.rail[data-expanded] .tile[data-kind='all'][data-current],
+.rail[data-expanded] .tile[data-kind='family'][data-current] {
+  background: var(--side-fill);
+}
+
+.rail[data-expanded] .tile[data-kind='all'][data-current] .tile-face,
+.rail[data-expanded] .tile[data-kind='family'][data-current] .tile-face {
+  outline-color: transparent;
+}
+
+.sidebar .tile:focus-visible {
+  outline: 2px solid var(--side-focus);
+  outline-offset: 2px;
+}
+
+.tile-dot {
+  --dot-ring: var(--side-rail);
+
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--dot-ring);
+  border-radius: 50%;
+  background: var(--side-muted);
+}
+
+.rail[data-expanded] .tile:hover .tile-dot {
+  --dot-ring: var(--side-hover);
+}
+
+.rail[data-expanded] .tile[data-current] .tile-dot {
+  --dot-ring: var(--side-fill);
+}
+
+.tile-dot[data-status='ok'] {
+  background: var(--side-ok);
+}
+
+.tile-dot[data-status='attention'] {
+  background: var(--side-warn);
+}
+
+.rail-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  border: 1px solid var(--side-line);
+  background: var(--side-column);
+  color: var(--side-text);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.rail-tip-title {
+  font-weight: 650;
+}
+
+.rail-tip-detail {
+  color: var(--side-muted);
+}
+
+.rail-tip-key {
+  margin-inline-start: 0.5rem;
+  padding: 0 0.3125rem;
+  border: 1px solid var(--side-line);
+  border-radius: 0.25rem;
+  color: var(--side-muted);
+  font: 600 0.75rem/1.4 var(--ui-font-mono);
+}
+
+.column {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 15rem;
+  min-width: 0;
+  padding: 1rem 0.625rem 0.625rem;
+  background: var(--side-column);
+}
+
+.column-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-height: 3rem;
+  padding: 0 0.5rem 0.75rem;
+}
+
+.column-title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--side-text);
+  font-size: 1rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.column-summary {
+  color: var(--side-muted);
+  font-size: 0.8125rem;
+}
+
+.column-head {
+  flex: none;
+}
+
+/* The pages, mailboxes and forwarding of a domain can be many: they scroll between the head and the footer. */
+.column-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 0;
+  margin-inline: -0.25rem;
+  padding: 0.125rem 0.25rem;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--side-fill) transparent;
+}
+
+.column-nav [data-slot='navigation-menu-list'] {
+  gap: 2px;
+}
+
+/* Long hints, like the addresses a forwarding goes to, end in an ellipsis inside the column. */
+.column-nav [data-slot='navigation-menu-item'] {
+  width: 100%;
+  min-width: 0;
+}
+
+.column-section {
+  padding: 0.875rem 0.625rem 0.25rem;
+  color: var(--side-muted);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sidebar .nav-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  height: auto;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
+  color: var(--side-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.sidebar a.nav-row:hover {
+  background: var(--side-hover);
+}
+
+.sidebar a.nav-row[data-current] {
+  background: var(--side-fill);
+  font-weight: 650;
+}
+
+.sidebar a.nav-row:focus-visible {
+  outline: 2px solid var(--side-focus);
+  outline-offset: -2px;
+}
+
+.sidebar .nav-row svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--side-muted);
+}
+
+.sidebar a.nav-row[data-current] svg {
+  color: var(--side-text);
+}
+
+.nav-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nav-row-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-row-hint {
+  overflow: hidden;
+  color: var(--side-muted);
+  font-size: 0.75rem;
+  font-weight: 450;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-row-count {
+  flex: none;
+  color: var(--side-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.nav-row-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--side-muted);
+}
+
+.nav-row-dot[data-status='live'] {
+  background: var(--side-ok);
+}
+
+.nav-row-dot[data-status='attention'] {
+  background: var(--side-warn);
+}
+
+.column-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 0.75rem 0.5rem 0.25rem;
+  color: var(--side-muted);
+  font-size: 0.75rem;
+}
+
+.column-status > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.column-status-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--side-ok);
+}
+
+/* Layout around the sidebar */
+.shell[data-layout='wide'] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.shell-side {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.topbar-menu {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: transparent;
+  color: var(--ui-foreground);
+  place-items: center;
+  cursor: pointer;
+}
+
+.topbar-context {
+  overflow: hidden;
+  margin-left: auto;
+  color: var(--ui-muted-foreground);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A strip of the page stays visible next to the drawer, to tap it closed. */
+.nav-drawer[data-slot='drawer-content'] {
+  width: min(30rem, calc(100vw - 2.5rem));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: var(--page-background);
+}
+
+.nav-drawer .sidebar {
+  height: 100%;
+}
+
+.nav-drawer .column {
+  flex: 1;
+  width: auto;
+}
+
+.nav-drawer .rail[data-expanded] {
+  width: min(11rem, 44vw);
+}
+
+/* No tooltips on touch screens, so long names wrap instead of being cut off. */
+.nav-drawer .tile-label {
+  padding-inline: 0.625rem 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* On a narrow phone, names next to the tiles would leave the column too little room: the rail keeps
+   to its icons, and the column's title names the domain a tile opened. */
+@media (max-width: 32rem) {
+  .nav-drawer .rail[data-expanded] {
+    width: 4.25rem;
+  }
+
+  .nav-drawer .rail[data-expanded] .tile-label {
+    display: none;
+  }
+
+  /* Without names, the selected tile is marked by its outline, as in the collapsed rail. */
+  .nav-drawer .rail[data-expanded] .tile[data-kind='all'][data-current],
+  .nav-drawer .rail[data-expanded] .tile[data-kind='family'][data-current] {
+    background: transparent;
+  }
+
+  .nav-drawer .rail[data-expanded] .tile[data-kind='all'][data-current] .tile-face,
+  .nav-drawer .rail[data-expanded] .tile[data-kind='family'][data-current] .tile-face {
+    outline-color: var(--side-text);
+  }
+}
+
+.nav-drawer-backdrop {
+  background: var(--ui-overlay);
+}
+
+/* The number of waiting messages on their tile. */
+.tile-badge {
+  position: absolute;
+  top: -0.375rem;
+  right: -0.375rem;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border: 2px solid var(--side-rail);
+  border-radius: 999px;
+  background: var(--side-warn);
+  color: #1a1a1a;
+  font: 700 0.6875rem/1rem var(--ui-font-sans);
+  text-align: center;
+}

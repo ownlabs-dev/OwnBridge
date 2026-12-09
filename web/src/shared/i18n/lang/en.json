@@ -1,0 +1,1420 @@
+{
+  "+0Kbyh": {
+    "defaultMessage": "Start password"
+  },
+  "+9JS15": {
+    "defaultMessage": "(no subject)"
+  },
+  "+eWvBB": {
+    "defaultMessage": "Encrypted after connecting"
+  },
+  "+htCfG": {
+    "defaultMessage": "Read only"
+  },
+  "+ye2Ga": {
+    "defaultMessage": "Accounts and rights"
+  },
+  "+zktO0": {
+    "defaultMessage": "Change contacts"
+  },
+  "/5WTQ3": {
+    "defaultMessage": "Too many requests. Try again in a moment."
+  },
+  "/9r8/f": {
+    "defaultMessage": "Delete {email}?"
+  },
+  "/KDsD/": {
+    "defaultMessage": "Admin: also manages people"
+  },
+  "/iqtM4": {
+    "defaultMessage": "“{host}” is not a valid server name."
+  },
+  "/t5zlh": {
+    "defaultMessage": "Waiting messages"
+  },
+  "0+LeKF": {
+    "defaultMessage": "Connected programs"
+  },
+  "0+qqPY": {
+    "defaultMessage": "A space groups accounts for AI programs. They get their own address and only see these accounts."
+  },
+  "0PjtDK": {
+    "defaultMessage": "address of {name}"
+  },
+  "0Y1rXh": {
+    "defaultMessage": "These settings were found for {domain}. Change them only if your provider says otherwise."
+  },
+  "0ah2ud": {
+    "defaultMessage": "Space"
+  },
+  "0qlNPe": {
+    "defaultMessage": "Created <time>{when}</time>"
+  },
+  "0xSlfH": {
+    "defaultMessage": "Couldn't load this page"
+  },
+  "10vdPy": {
+    "defaultMessage": "Default account"
+  },
+  "1F0PQY": {
+    "defaultMessage": "The setup code is wrong."
+  },
+  "1X8shN": {
+    "defaultMessage": "Address of the contacts"
+  },
+  "1q60zw": {
+    "defaultMessage": "This space no longer exists."
+  },
+  "20hsZW": {
+    "defaultMessage": "Programs can always read. Choose what else they may do here."
+  },
+  "2bMVTP": {
+    "defaultMessage": "Create space"
+  },
+  "2kaeZG": {
+    "defaultMessage": "Name and servers"
+  },
+  "2y8k1J": {
+    "defaultMessage": "The rights were saved."
+  },
+  "38ht0Y": {
+    "defaultMessage": "After a year"
+  },
+  "3B0jTd": {
+    "defaultMessage": "The server’s certificate has expired."
+  },
+  "3SkHJi": {
+    "defaultMessage": "The account also gets an address of its own for AI programs, shown on its page."
+  },
+  "3YdYUd": {
+    "defaultMessage": "Enter the password of the mail account."
+  },
+  "3kJE8G": {
+    "defaultMessage": "Something went wrong. Try again."
+  },
+  "3r8j8m": {
+    "defaultMessage": "Further addresses this account may send from, like aliases your provider set up. Programs can choose them as sender."
+  },
+  "47FYwb": {
+    "defaultMessage": "Cancel"
+  },
+  "4A2ZQb": {
+    "defaultMessage": "Can't reach OwnBridge. Check your connection and try again."
+  },
+  "4CSlrL": {
+    "defaultMessage": "Optional. Only if your provider offers them."
+  },
+  "4FVpg+": {
+    "defaultMessage": "This message is no longer waiting: it was sent, discarded or has expired."
+  },
+  "4N4AVi": {
+    "defaultMessage": "The certificate is trusted now. Testing again…"
+  },
+  "4QwlIH": {
+    "defaultMessage": "This page doesn’t exist."
+  },
+  "4S241U": {
+    "defaultMessage": "Contacts"
+  },
+  "4l6vz1": {
+    "defaultMessage": "Copy"
+  },
+  "5HtrQe": {
+    "defaultMessage": "It wants to use the space <b>{space}</b> for you, until you disconnect it."
+  },
+  "5ImbDC": {
+    "defaultMessage": "No sending"
+  },
+  "5evRWR": {
+    "defaultMessage": "The server didn’t answer like a mail, calendar or contacts server. Check the server name and port."
+  },
+  "5faJi3": {
+    "defaultMessage": "May also add and delete people."
+  },
+  "5g7Fdx": {
+    "defaultMessage": "When “Ask me before sending” is on for an account in a space, messages from programs wait here until you send or discard them. You choose it per account on each space’s page."
+  },
+  "5i4RAY": {
+    "defaultMessage": "Their accounts, spaces and connected programs in OwnBridge are deleted too. Their mail stays with their providers."
+  },
+  "5pgbDx": {
+    "defaultMessage": "Messages AI programs wrote and that wait for you to send or discard them."
+  },
+  "5sg7KC": {
+    "defaultMessage": "Password"
+  },
+  "6Ba5pL": {
+    "defaultMessage": "This page couldn't be loaded."
+  },
+  "6D7u/C": {
+    "defaultMessage": "Works"
+  },
+  "6ggZLE": {
+    "defaultMessage": "The server for sending mail, often smtp.… in your provider’s help."
+  },
+  "6pCsTl": {
+    "defaultMessage": "The account {address} is not in this space."
+  },
+  "77MbQy": {
+    "defaultMessage": "Signed in"
+  },
+  "7gaB+7": {
+    "defaultMessage": "Enter your password."
+  },
+  "8IlGFA": {
+    "defaultMessage": "The server is in a private network, which OwnBridge may not connect to."
+  },
+  "8Tlt49": {
+    "defaultMessage": "Add",
+    "description": "Adds a recipient to the list"
+  },
+  "8hIeie": {
+    "defaultMessage": "That is on the list already."
+  },
+  "8iBwWQ": {
+    "defaultMessage": "No messages are waiting"
+  },
+  "8r8Gzr": {
+    "defaultMessage": "Enter your current password."
+  },
+  "8z5+Ce": {
+    "defaultMessage": "Use at least {min} characters."
+  },
+  "90/LjV": {
+    "defaultMessage": "{count, plural, one {# message waits} other {# messages wait}}"
+  },
+  "95pnlV": {
+    "defaultMessage": "Your account"
+  },
+  "9GehXV": {
+    "defaultMessage": "Save name and address"
+  },
+  "9L0LD1": {
+    "defaultMessage": "Change calendars"
+  },
+  "9Q0xDK": {
+    "defaultMessage": "An access key can last between 1 and {max} days."
+  },
+  "9WRlF4": {
+    "defaultMessage": "Send"
+  },
+  "9tpvO8": {
+    "defaultMessage": "Everything the space allows"
+  },
+  "9uOFF3": {
+    "defaultMessage": "Overview"
+  },
+  "9z+vEn": {
+    "defaultMessage": "Enter at least one of the two addresses, or turn calendars and contacts off."
+  },
+  "AV4auo": {
+    "defaultMessage": "Signed in by itself"
+  },
+  "AXZCIi": {
+    "defaultMessage": "Connection test"
+  },
+  "B2jP7R": {
+    "defaultMessage": "There is someone with the address {email} already."
+  },
+  "B75kmi": {
+    "defaultMessage": "Programs may only read these accounts at first. You choose more rights on the space’s page."
+  },
+  "BDLle1": {
+    "defaultMessage": "Setting up…"
+  },
+  "BFL5S8": {
+    "defaultMessage": "From",
+    "description": "Sender of a message"
+  },
+  "BQBkUw": {
+    "defaultMessage": "Only to allowed recipients"
+  },
+  "BWkHKu": {
+    "defaultMessage": "Show {field}",
+    "description": "Button that reveals a password field; field is its label (lower case in English)"
+  },
+  "Bd6V6Q": {
+    "defaultMessage": "OwnBridge may not connect to {host}: it is an address in a private network."
+  },
+  "C2CIgC": {
+    "defaultMessage": "Sending"
+  },
+  "C3Fz7P": {
+    "defaultMessage": "Valid until"
+  },
+  "C6MPXE": {
+    "defaultMessage": "Save and delete drafts in the drafts folder."
+  },
+  "C757M7": {
+    "defaultMessage": "Set",
+    "description": "A password is stored"
+  },
+  "CDExU4": {
+    "defaultMessage": "Remove",
+    "description": "Removes a sender address from the list"
+  },
+  "CTYQa6": {
+    "defaultMessage": "{email} was deleted."
+  },
+  "CWqstM": {
+    "defaultMessage": "Signed in and found {count, plural, one {# folder} other {# folders}}."
+  },
+  "Cb5VYt": {
+    "defaultMessage": "The program calls itself <b>{name}</b> ({site}). This name is not checked."
+  },
+  "CjXIVN": {
+    "defaultMessage": "Nothing was found at this address."
+  },
+  "CsMM2O": {
+    "defaultMessage": "Address of the calendars"
+  },
+  "Cx6+iS": {
+    "defaultMessage": "Set up OwnBridge"
+  },
+  "D+6McV": {
+    "defaultMessage": "No accounts yet"
+  },
+  "D361Hm": {
+    "defaultMessage": "Address part"
+  },
+  "DkIruz": {
+    "defaultMessage": "What you and your programs did, newest first. Mail content and passwords are never recorded."
+  },
+  "DoPpsg": {
+    "defaultMessage": "OwnBridge is set up already. Sign in instead."
+  },
+  "ELaKBC": {
+    "defaultMessage": "Use at most {count} characters."
+  },
+  "EPS+mh": {
+    "defaultMessage": "Copied."
+  },
+  "EPl4w7": {
+    "defaultMessage": "Something went wrong on the server. Try again in a moment."
+  },
+  "EjlUYu": {
+    "defaultMessage": "Create the first account for signing in. The one-time setup code was written to the log when OwnBridge started: look for it next to <code>setup_code</code>."
+  },
+  "Euh7Qz": {
+    "defaultMessage": "Your spaces"
+  },
+  "F6VBJ+": {
+    "defaultMessage": "for {subject}",
+    "description": "Follows the More button for screen readers"
+  },
+  "FazwRl": {
+    "defaultMessage": "Try again"
+  },
+  "Fkymld": {
+    "defaultMessage": "Works until {when}"
+  },
+  "FvanT6": {
+    "defaultMessage": "Accounts"
+  },
+  "G76cxl": {
+    "defaultMessage": "Name and address"
+  },
+  "G9EXH4": {
+    "defaultMessage": "Delete the space {name}?"
+  },
+  "GcPFLS": {
+    "defaultMessage": "Work"
+  },
+  "GcWNav": {
+    "defaultMessage": "Addresses, or a whole domain with @ in front. Programs may send only to these."
+  },
+  "GjeAJe": {
+    "defaultMessage": "Programs that sign in by themselves only need the address above. For others, create an access key."
+  },
+  "GlbbBS": {
+    "defaultMessage": "Optional."
+  },
+  "GrnZDN": {
+    "defaultMessage": "Saved."
+  },
+  "H//kT7": {
+    "defaultMessage": "“{address}” is not a valid e-mail address."
+  },
+  "H6ZU6N": {
+    "defaultMessage": "Couldn’t load the spaces"
+  },
+  "HAlOn1": {
+    "defaultMessage": "Name"
+  },
+  "HGXyvM": {
+    "defaultMessage": "Organise mail"
+  },
+  "HQLB3H": {
+    "defaultMessage": "To",
+    "description": "Recipients of a message"
+  },
+  "HQdI1r": {
+    "defaultMessage": "Couldn't open this page"
+  },
+  "HWkajf": {
+    "defaultMessage": "Removed a connected program"
+  },
+  "I5vglN": {
+    "defaultMessage": "If your provider offers app passwords, use one made for OwnBridge."
+  },
+  "IAp2Xq": {
+    "defaultMessage": "The server’s certificate isn’t valid for this server name. Check the server name."
+  },
+  "ICM8HD": {
+    "defaultMessage": "Claude Code on my laptop"
+  },
+  "ICZf+v": {
+    "defaultMessage": "Copy the key for “{name}” now. It won’t be shown again; if you lose it, delete it and create a new one."
+  },
+  "IFrgFg": {
+    "defaultMessage": "Read and change",
+    "description": "Calendars or contacts: may read and change"
+  },
+  "ILOsaK": {
+    "defaultMessage": "Connect {name}?"
+  },
+  "IQmsSS": {
+    "defaultMessage": "What it may do"
+  },
+  "IR3mYf": {
+    "defaultMessage": "The accounts of this space can’t be changed."
+  },
+  "ImWy7I": {
+    "defaultMessage": "Delete space"
+  },
+  "ImqM0y": {
+    "defaultMessage": "OwnBridge forgets the account, its passwords and its own address for AI programs. Your mail stays on your provider’s server."
+  },
+  "J/qB7s": {
+    "defaultMessage": "Discarded on {when} if you don’t answer"
+  },
+  "J9PxLz": {
+    "defaultMessage": "The mail accounts OwnBridge connects to for you, with their calendars and contacts."
+  },
+  "JG80wp": {
+    "defaultMessage": "Testing the connection…"
+  },
+  "JLrcr7": {
+    "defaultMessage": "Test again"
+  },
+  "JNE3xg": {
+    "defaultMessage": "That address is on the list already."
+  },
+  "JVc+Zj": {
+    "defaultMessage": "Sent a message"
+  },
+  "JfG49w": {
+    "defaultMessage": "Open"
+  },
+  "KA49cr": {
+    "defaultMessage": "Shown to you and to AI programs, like “Work” or “Family”."
+  },
+  "KBgMdD": {
+    "defaultMessage": "Since {when}"
+  },
+  "KCWDFZ": {
+    "defaultMessage": "This person no longer exists."
+  },
+  "KNhOms": {
+    "defaultMessage": "works"
+  },
+  "KT568v": {
+    "defaultMessage": "The address part “{slug}” is used already."
+  },
+  "KgHfPv": {
+    "defaultMessage": "Main address"
+  },
+  "KtZV9p": {
+    "defaultMessage": "Connection"
+  },
+  "L/QYEd": {
+    "defaultMessage": "Areas"
+  },
+  "L44TI7": {
+    "defaultMessage": "Stops working"
+  },
+  "L4BnBe": {
+    "defaultMessage": "Deleted a person"
+  },
+  "L4nXIc": {
+    "defaultMessage": "Change password"
+  },
+  "L4qQES": {
+    "defaultMessage": "Never",
+    "description": "An access key that does not expire"
+  },
+  "L5AaMZ": {
+    "defaultMessage": "Read",
+    "description": "Calendars or contacts: may only read"
+  },
+  "LD4Sqm": {
+    "defaultMessage": "They sign in with this address and the start password, and can change it afterwards."
+  },
+  "LDoSgw": {
+    "defaultMessage": "You have changes that aren’t saved yet."
+  },
+  "LOe0M9": {
+    "defaultMessage": "I trust this certificate"
+  },
+  "LXAJen": {
+    "defaultMessage": "Off",
+    "description": "Sending mail: not allowed"
+  },
+  "LgpCmW": {
+    "defaultMessage": "{title} · OwnBridge"
+  },
+  "LqhGvt": {
+    "defaultMessage": "Hide names"
+  },
+  "Lumd/O": {
+    "defaultMessage": "Your new access key"
+  },
+  "LzKGT6": {
+    "defaultMessage": "Programs connected here see only this account. Add this address to the program; it asks you to sign in, or uses an access key."
+  },
+  "M/f6IO": {
+    "defaultMessage": "Password for calendars and contacts"
+  },
+  "M2t4XD": {
+    "defaultMessage": "Enter an e-mail address."
+  },
+  "M7sVUh": {
+    "defaultMessage": "You were signed out. Sign in again to continue where you left off."
+  },
+  "MFj+fz": {
+    "defaultMessage": "ann@example.com or @example.com"
+  },
+  "MJLn8Z": {
+    "defaultMessage": "At least {count} characters."
+  },
+  "MUjsw2": {
+    "defaultMessage": "Sign in to connect a program to OwnBridge."
+  },
+  "MaMQtr": {
+    "defaultMessage": "After you answer, you go back to <b>{host}</b>."
+  },
+  "Mk0Nql": {
+    "defaultMessage": "Doesn’t work"
+  },
+  "MmxWV9": {
+    "defaultMessage": "OwnBridge will accept exactly this certificate for this server, and no other. Test again afterwards."
+  },
+  "MrTk81": {
+    "defaultMessage": "Enter addresses like ann@example.com, or a whole domain like @example.com."
+  },
+  "MsYNX/": {
+    "defaultMessage": "Read calendars"
+  },
+  "MspQKf": {
+    "defaultMessage": "That doesn't exist (anymore)."
+  },
+  "MvZzV+": {
+    "defaultMessage": "The space {name} was created. Choose what programs may do with its accounts."
+  },
+  "N5CJlC": {
+    "defaultMessage": "To anyone"
+  },
+  "NI9F9R": {
+    "defaultMessage": "Manages their own accounts"
+  },
+  "NIynnB": {
+    "defaultMessage": "Current password"
+  },
+  "NJPwn8": {
+    "defaultMessage": "Enter your e-mail address."
+  },
+  "NWckU0": {
+    "defaultMessage": "Add person"
+  },
+  "NZImJ2": {
+    "defaultMessage": "access key"
+  },
+  "O4NK7b": {
+    "defaultMessage": "Give the account a name."
+  },
+  "O7iLHi": {
+    "defaultMessage": "Whether messages sent by programs are also put into the account’s sent folder."
+  },
+  "O8yKNv": {
+    "defaultMessage": "Delete the access key {name}?"
+  },
+  "ORcS+j": {
+    "defaultMessage": "Testing…"
+  },
+  "OipeEY": {
+    "defaultMessage": "nobody"
+  },
+  "P8Usql": {
+    "defaultMessage": "The server didn’t answer in time."
+  },
+  "PAHv48": {
+    "defaultMessage": "Same as the address"
+  },
+  "POM7bt": {
+    "defaultMessage": "Send to anyone"
+  },
+  "PRlgfj": {
+    "defaultMessage": "Repeat password"
+  },
+  "PbaFbb": {
+    "defaultMessage": "Deleted a space"
+  },
+  "PhrX8g": {
+    "defaultMessage": "This access no longer exists."
+  },
+  "Pr1lfz": {
+    "defaultMessage": "The default account must be one of the space’s accounts."
+  },
+  "Py189G": {
+    "defaultMessage": "Security"
+  },
+  "QOxktD": {
+    "defaultMessage": "Servers"
+  },
+  "QRccCM": {
+    "defaultMessage": "Page not found"
+  },
+  "QtGX6t": {
+    "defaultMessage": "Not used yet"
+  },
+  "QyC3Jc": {
+    "defaultMessage": "Enter a password."
+  },
+  "RElP2e": {
+    "defaultMessage": "The list is empty, so programs can’t send to anyone yet."
+  },
+  "ROkiQP": {
+    "defaultMessage": "Some accounts may send only to allowed recipients, but have none."
+  },
+  "RahCRH": {
+    "defaultMessage": "Expired"
+  },
+  "RfRb5z": {
+    "defaultMessage": "has a problem"
+  },
+  "Rs1CKV": {
+    "defaultMessage": "Signed in as {email}"
+  },
+  "S5N5Ey": {
+    "defaultMessage": "Changed the password"
+  },
+  "SDSqNA": {
+    "defaultMessage": "Everything the space allows, except sending mail."
+  },
+  "SF/NW9": {
+    "defaultMessage": "Couldn’t load the activity"
+  },
+  "SQ32ZW": {
+    "defaultMessage": "Your password was changed."
+  },
+  "SQJto2": {
+    "defaultMessage": "Sign in"
+  },
+  "Sf+rqc": {
+    "defaultMessage": "{name} was deleted."
+  },
+  "SfPHii": {
+    "defaultMessage": "Password for sending"
+  },
+  "Si6nsu": {
+    "defaultMessage": "Leave this empty to use the same password as for receiving."
+  },
+  "SsD9TT": {
+    "defaultMessage": "Server name"
+  },
+  "SsN344": {
+    "defaultMessage": "Couldn't copy. Select the text and copy it yourself."
+  },
+  "SzBTkM": {
+    "defaultMessage": "header with the access key"
+  },
+  "T4VxQN": {
+    "defaultMessage": "Loading…"
+  },
+  "TBbRgq": {
+    "defaultMessage": "No settings were found for {domain}. Enter them from your provider’s help pages."
+  },
+  "TU6sP4": {
+    "defaultMessage": "“{subject}” goes to {recipients} from {from}."
+  },
+  "Tep46M": {
+    "defaultMessage": "Connect a program"
+  },
+  "Tpy00S": {
+    "defaultMessage": "People"
+  },
+  "U5vKbh": {
+    "defaultMessage": "Show names"
+  },
+  "UEw/iF": {
+    "defaultMessage": "Delete person"
+  },
+  "UbC0m+": {
+    "defaultMessage": "Enter a number between 1 and 65535."
+  },
+  "UgY6WW": {
+    "defaultMessage": "Change",
+    "description": "Opens a field for a new password"
+  },
+  "UpYoo3": {
+    "defaultMessage": "Couldn’t load the accounts"
+  },
+  "Uvf7IQ": {
+    "defaultMessage": "Manage your mail accounts and what AI programs may do with them."
+  },
+  "V+bxnL": {
+    "defaultMessage": "Couldn’t load the connected programs"
+  },
+  "VTJ7P2": {
+    "defaultMessage": "Tested {when}"
+  },
+  "VWkdt/": {
+    "defaultMessage": "Your mail accounts"
+  },
+  "VbM1lc": {
+    "defaultMessage": "The space may have been deleted."
+  },
+  "VhAk6V": {
+    "defaultMessage": "Unknown date"
+  },
+  "W0Fae6": {
+    "defaultMessage": "OwnBridge signs in to each server once to check the settings and the password. Nothing is changed."
+  },
+  "W4ANf7": {
+    "defaultMessage": "Save rights"
+  },
+  "WLePAS": {
+    "defaultMessage": "The program calls itself <b>{name}</b>. This name is not checked."
+  },
+  "WMaiZv": {
+    "defaultMessage": "Add the address to your AI program, or create an access key for it."
+  },
+  "WUV28A": {
+    "defaultMessage": "Saving…"
+  },
+  "WYBAj3": {
+    "defaultMessage": "This request has expired or was answered already. Start connecting again in the program."
+  },
+  "Wk4HRM": {
+    "defaultMessage": "Issued for"
+  },
+  "Wluf5S": {
+    "defaultMessage": "“{subject}” is not sent and is deleted. The program that wrote it is not told."
+  },
+  "X0fJos": {
+    "defaultMessage": "Leave this empty to keep the stored password."
+  },
+  "XFFN6P": {
+    "defaultMessage": "Forgot your password? Someone with access to the server can set a new one with <code>ownbridge admin reset-password</code>."
+  },
+  "XN2KqI": {
+    "defaultMessage": "The server refused the connection. Check the port."
+  },
+  "XYkq4n": {
+    "defaultMessage": "Used"
+  },
+  "XmRRq5": {
+    "defaultMessage": "command for Claude Code"
+  },
+  "Xx0WZV": {
+    "defaultMessage": "Send message"
+  },
+  "Y3BY0y": {
+    "defaultMessage": "This account no longer exists."
+  },
+  "YHfBy4": {
+    "defaultMessage": "Your accounts"
+  },
+  "YHzj5R": {
+    "defaultMessage": "Connected a program"
+  },
+  "YI38M0": {
+    "defaultMessage": "Add an account to this space"
+  },
+  "Yd5bM3": {
+    "defaultMessage": "Other programs"
+  },
+  "Ye/aHI": {
+    "defaultMessage": "Give the program this address, and send the key with every request in this header:"
+  },
+  "YiEYYb": {
+    "defaultMessage": "Created an access key"
+  },
+  "YvEk0e": {
+    "defaultMessage": "“{pattern}” is neither an address nor a domain like @example.com."
+  },
+  "YyuI3W": {
+    "defaultMessage": "Read only · {count, plural, =0 {no connected programs} one {# connected program} other {# connected programs}}"
+  },
+  "Z1CDQy": {
+    "defaultMessage": "Your e-mail address"
+  },
+  "ZMoczs": {
+    "defaultMessage": "Spaces"
+  },
+  "ZTD2cZ": {
+    "defaultMessage": "Every account you add is offered to this space, read only at first."
+  },
+  "ZZR3z6": {
+    "defaultMessage": "No spaces yet"
+  },
+  "ZdpPBI": {
+    "defaultMessage": "Your provider’s help may call it the CalDAV address."
+  },
+  "ZgqzEf": {
+    "defaultMessage": "Type “{name}” to confirm"
+  },
+  "ZmlNQ3": {
+    "defaultMessage": "Activity"
+  },
+  "Znagal": {
+    "defaultMessage": "Programs lose access to it in every space at once. The mail on your provider’s server is not touched."
+  },
+  "ZrsWg5": {
+    "defaultMessage": "Address and password"
+  },
+  "ZtPhRv": {
+    "defaultMessage": "Send mail"
+  },
+  "Zu3C2k": {
+    "defaultMessage": "Changed an account"
+  },
+  "ZwsBI1": {
+    "defaultMessage": "You have no accounts yet. You can add them to the space later."
+  },
+  "a+DStx": {
+    "defaultMessage": "Rights at this address"
+  },
+  "a2lrix": {
+    "defaultMessage": "The current password is wrong."
+  },
+  "a3ZDMC": {
+    "defaultMessage": "Enter a server name like mail.example.com."
+  },
+  "aEJJQd": {
+    "defaultMessage": "Mail"
+  },
+  "aG1alM": {
+    "defaultMessage": "The account may have been deleted."
+  },
+  "aWpBzj": {
+    "defaultMessage": "Show more"
+  },
+  "aYDn4Y": {
+    "defaultMessage": "{email} can sign in now. Tell them their start password."
+  },
+  "acrOoz": {
+    "defaultMessage": "Continue"
+  },
+  "adThp5": {
+    "defaultMessage": "Latest"
+  },
+  "angwak": {
+    "defaultMessage": "Disconnect {name}?"
+  },
+  "aqLf29": {
+    "defaultMessage": "That e-mail address and password don't match. Check them and try again."
+  },
+  "asyLKD": {
+    "defaultMessage": "The address and password you use to sign in to this mail account."
+  },
+  "b/ccab": {
+    "defaultMessage": "Written {when}"
+  },
+  "b3q+Sg": {
+    "defaultMessage": "Added an account"
+  },
+  "b4i/76": {
+    "defaultMessage": "Signed in."
+  },
+  "bSUIju": {
+    "defaultMessage": "Never send"
+  },
+  "bVx1Zx": {
+    "defaultMessage": "Delete",
+    "description": "Deletes an access key"
+  },
+  "bdmi+t": {
+    "defaultMessage": "Discarded a message"
+  },
+  "bwyCGh": {
+    "defaultMessage": "This request can’t be answered"
+  },
+  "by0c2j": {
+    "defaultMessage": "None",
+    "description": "Calendars or contacts: no access"
+  },
+  "c5Tq/F": {
+    "defaultMessage": "Puts every sent message into the sent folder."
+  },
+  "cHQcPB": {
+    "defaultMessage": "For providers that keep a copy themselves; otherwise sent mail can’t be found later."
+  },
+  "cMqC3K": {
+    "defaultMessage": "It can read mail, calendars and contacts, but change and send nothing."
+  },
+  "cNpLCx": {
+    "defaultMessage": "Give the key a name, like the program that uses it."
+  },
+  "cUDOpb": {
+    "defaultMessage": "The two passwords don't match."
+  },
+  "cas5Ls": {
+    "defaultMessage": "You sign in with this. OwnBridge doesn’t send mail to it."
+  },
+  "cbi+JX": {
+    "defaultMessage": "Allowed recipients"
+  },
+  "cyR7Kh": {
+    "defaultMessage": "Back"
+  },
+  "czGh96": {
+    "defaultMessage": "OwnBridge keeps a copy unless your provider does so by itself (like Gmail does)."
+  },
+  "dAHUyC": {
+    "defaultMessage": "Delete",
+    "description": "Deletes a person"
+  },
+  "dboqdM": {
+    "defaultMessage": "Create access key"
+  },
+  "df+qN2": {
+    "defaultMessage": "More",
+    "description": "Button opening a menu of more actions"
+  },
+  "dlOzz3": {
+    "defaultMessage": "Every message waits under Waiting messages until you send or discard it. Unanswered messages are discarded after 24 hours."
+  },
+  "du1laW": {
+    "defaultMessage": "Never"
+  },
+  "e6Ph5+": {
+    "defaultMessage": "Address"
+  },
+  "e7NeXr": {
+    "defaultMessage": "Change server settings"
+  },
+  "e8cfaQ": {
+    "defaultMessage": "Outgoing mail server"
+  },
+  "e99zC8": {
+    "defaultMessage": "Create an access key"
+  },
+  "eHQ3dV": {
+    "defaultMessage": "Use calendars and contacts"
+  },
+  "eSbZiA": {
+    "defaultMessage": "Last used <time>{when}</time>"
+  },
+  "eTHN72": {
+    "defaultMessage": "{count, plural, one {# connected program} other {# connected programs}} will also be able to use this account once you save."
+  },
+  "ep9nOL": {
+    "defaultMessage": "Remove from space"
+  },
+  "f5o5K4": {
+    "defaultMessage": "Saved. Test the connection to check the new settings."
+  },
+  "fBg+7V": {
+    "defaultMessage": "Navigation"
+  },
+  "fTHhSB": {
+    "defaultMessage": "New password"
+  },
+  "fXuL2l": {
+    "defaultMessage": "Copy to",
+    "description": "Copy recipients of a message"
+  },
+  "fdCS5/": {
+    "defaultMessage": "Reload"
+  },
+  "feHRcw": {
+    "defaultMessage": "{count, plural, =0 {No accounts} one {# account} other {# accounts}}"
+  },
+  "fmXxTW": {
+    "defaultMessage": "Can’t open OwnBridge"
+  },
+  "fzCKkR": {
+    "defaultMessage": "Automatically"
+  },
+  "g4DioK": {
+    "defaultMessage": "The program is turned away right away. To use it again, connect it again from the program."
+  },
+  "g9o/2L": {
+    "defaultMessage": "Delete {name}?"
+  },
+  "gG4gVg": {
+    "defaultMessage": "This space doesn’t exist"
+  },
+  "gMhXOH": {
+    "defaultMessage": "Enter a valid e-mail address, like name@example.com."
+  },
+  "gV/HrD": {
+    "defaultMessage": "Send to allowed recipients"
+  },
+  "gWLhgh": {
+    "defaultMessage": "Addresses for AI programs"
+  },
+  "ggZPDd": {
+    "defaultMessage": "Too many attempts. Wait a moment and try again."
+  },
+  "gmDsiB": {
+    "defaultMessage": "Save account"
+  },
+  "gtXmfr": {
+    "defaultMessage": "The space {name} was deleted."
+  },
+  "h/TjLw": {
+    "defaultMessage": "Incoming mail server"
+  },
+  "hTa51M": {
+    "defaultMessage": "The address stops working for every connected program. The accounts stay."
+  },
+  "heQRrf": {
+    "defaultMessage": "Not used"
+  },
+  "hfCAkB": {
+    "defaultMessage": "OwnBridge, start page"
+  },
+  "hhn4HI": {
+    "defaultMessage": "Looking up the settings…"
+  },
+  "htvX+Z": {
+    "defaultMessage": "Deny"
+  },
+  "huCHmk": {
+    "defaultMessage": "Steps"
+  },
+  "hziisK": {
+    "defaultMessage": "Repeat new password"
+  },
+  "i3qfyT": {
+    "defaultMessage": "The last connection test failed."
+  },
+  "iBy2tS": {
+    "defaultMessage": "Programs that use this key are turned away right away. This can’t be undone."
+  },
+  "iCeKKt": {
+    "defaultMessage": "Remove {pattern}",
+    "description": "Removes an allowed recipient from the list"
+  },
+  "iFsDVR": {
+    "defaultMessage": "Loading"
+  },
+  "iHN12u": {
+    "defaultMessage": "Admin"
+  },
+  "iSJ+7F": {
+    "defaultMessage": "Always"
+  },
+  "iVJq4L": {
+    "defaultMessage": "Recipients see this next to the address."
+  },
+  "ievbb4": {
+    "defaultMessage": "I’ve saved it"
+  },
+  "inpcY+": {
+    "defaultMessage": "Reload to try again."
+  },
+  "ioqrQ+": {
+    "defaultMessage": "Result of the connection test"
+  },
+  "ivx9+T": {
+    "defaultMessage": "The request didn't go through (status {status})."
+  },
+  "j+12+F": {
+    "defaultMessage": "Programs connected to these spaces may read this account. You can allow more on each space’s page."
+  },
+  "jHYDsc": {
+    "defaultMessage": "Read mail"
+  },
+  "jVW1sD": {
+    "defaultMessage": "Its own address for AI programs"
+  },
+  "jqcoth": {
+    "defaultMessage": "OwnBridge may have been updated in the meantime. Reload to continue with the current version."
+  },
+  "jw/ARJ": {
+    "defaultMessage": "A key lets one program use this space. It can only do what the space allows, or less."
+  },
+  "jx4Zxs": {
+    "defaultMessage": "Nothing happened yet"
+  },
+  "k6+psK": {
+    "defaultMessage": "Connect a mail account you already have, so AI programs can work with it through OwnBridge."
+  },
+  "kD3Rop": {
+    "defaultMessage": "Couldn’t load the people"
+  },
+  "kH/ULe": {
+    "defaultMessage": "Calendars"
+  },
+  "kIW/Ua": {
+    "defaultMessage": "E-mail address"
+  },
+  "kIaBUm": {
+    "defaultMessage": "A secure connection couldn’t be set up. Check the port and the kind of security."
+  },
+  "kJ5W29": {
+    "defaultMessage": "You"
+  },
+  "kajn8e": {
+    "defaultMessage": "Create a space to give AI programs some of your accounts."
+  },
+  "khZkvw": {
+    "defaultMessage": "Deleted an account"
+  },
+  "kiO+Ib": {
+    "defaultMessage": "Discard this message?"
+  },
+  "kia9Mr": {
+    "defaultMessage": "Discard message"
+  },
+  "kkfo6+": {
+    "defaultMessage": "“{port}” is not a valid port."
+  },
+  "ksGHda": {
+    "defaultMessage": "AI programs connected to this space can use the accounts below, as far as you allow."
+  },
+  "kwcnHK": {
+    "defaultMessage": "The message was sent."
+  },
+  "l5raf3": {
+    "defaultMessage": "Mark, move and delete messages; create, rename and delete folders."
+  },
+  "lKv8ex": {
+    "defaultMessage": "Default"
+  },
+  "lTgRf3": {
+    "defaultMessage": "Pages of {title}"
+  },
+  "lUQQeQ": {
+    "defaultMessage": "Write drafts"
+  },
+  "lbpe3v": {
+    "defaultMessage": "Signed out"
+  },
+  "lfSiFo": {
+    "defaultMessage": "Send this message?"
+  },
+  "lpLNEX": {
+    "defaultMessage": "A separate password is set. Leave this empty to keep it."
+  },
+  "lsGagv": {
+    "defaultMessage": "Enter the setup code."
+  },
+  "ltDk7/": {
+    "defaultMessage": "That file is too large."
+  },
+  "ltWAx2": {
+    "defaultMessage": "This space can’t be deleted."
+  },
+  "m5DfQ/": {
+    "defaultMessage": "The message was discarded."
+  },
+  "mMH6od": {
+    "defaultMessage": "Trust this certificate only if it is your own server’s, or your provider confirms the fingerprint."
+  },
+  "mStaIi": {
+    "defaultMessage": "Address for AI programs"
+  },
+  "mt/u1h": {
+    "defaultMessage": "OwnBridge is set up already. Sign in to continue."
+  },
+  "muqizb": {
+    "defaultMessage": "Save settings"
+  },
+  "n2xAJp": {
+    "defaultMessage": "What happens"
+  },
+  "nFXP1b": {
+    "defaultMessage": "Problem"
+  },
+  "nWN7Bc": {
+    "defaultMessage": "Each space has its own address for AI programs and decides what they may do with its accounts."
+  },
+  "nmpevl": {
+    "defaultMessage": "Discard"
+  },
+  "nrDToC": {
+    "defaultMessage": "The server for receiving mail, often imap.… in your provider’s help."
+  },
+  "o6G+OT": {
+    "defaultMessage": "The end of the space’s address for AI programs: lower-case letters, digits and dashes."
+  },
+  "o7nzDs": {
+    "defaultMessage": "User name"
+  },
+  "oHLyh9": {
+    "defaultMessage": "The server’s certificate isn’t signed by a known authority."
+  },
+  "oM3yjO": {
+    "defaultMessage": "Open navigation"
+  },
+  "obiI1o": {
+    "defaultMessage": "“{slug}” can’t be used in an address. Use lower-case letters, digits and dashes."
+  },
+  "opwSEd": {
+    "defaultMessage": "{area}, {count}",
+    "description": "An area in the sidebar with its number, like Waiting messages, 2"
+  },
+  "p6BcVu": {
+    "defaultMessage": "Go to the spaces"
+  },
+  "pO9slx": {
+    "defaultMessage": "Use at least {count} characters."
+  },
+  "pQj4aT": {
+    "defaultMessage": "Everyone who can sign in to OwnBridge. Each person sees only their own accounts and spaces."
+  },
+  "pRwy7B": {
+    "defaultMessage": "The access key {name} was deleted."
+  },
+  "q3UfTb": {
+    "defaultMessage": "Run this in a terminal:"
+  },
+  "q46BGE": {
+    "defaultMessage": "Test connection"
+  },
+  "q7cD40": {
+    "defaultMessage": "No accounts are in this space yet. Programs connected to it can’t do anything until you add one."
+  },
+  "qDMFbz": {
+    "defaultMessage": "Your password was changed. Sign in with the new one."
+  },
+  "qDy0RU": {
+    "defaultMessage": "Its address stops working and its connected programs and access keys are deleted. The accounts themselves stay."
+  },
+  "qJcduu": {
+    "defaultMessage": "Add account"
+  },
+  "qVO7Gv": {
+    "defaultMessage": "Delete key"
+  },
+  "qVRqKK": {
+    "defaultMessage": "After 90 days"
+  },
+  "qj1uhz": {
+    "defaultMessage": "Disconnect"
+  },
+  "qsamfw": {
+    "defaultMessage": "The server said: {detail}"
+  },
+  "rQUSqe": {
+    "defaultMessage": "Creating…"
+  },
+  "rSt4zM": {
+    "defaultMessage": "After 30 days"
+  },
+  "rrGMSx": {
+    "defaultMessage": "Set up"
+  },
+  "rsSUP3": {
+    "defaultMessage": "Port"
+  },
+  "s2eld+": {
+    "defaultMessage": "Only read"
+  },
+  "s3wxY3": {
+    "defaultMessage": "With calendars and contacts"
+  },
+  "s4yZXg": {
+    "defaultMessage": "Signing in…"
+  },
+  "sC3+4K": {
+    "defaultMessage": "The end of the address for AI programs. Changing it means adding the new address to every connected program."
+  },
+  "sFMK25": {
+    "defaultMessage": "Adding…"
+  },
+  "sJOQwf": {
+    "defaultMessage": "Your provider’s help may call it the CardDAV address."
+  },
+  "sbRm22": {
+    "defaultMessage": "Give the access key a name."
+  },
+  "sh+/Oc": {
+    "defaultMessage": "Who can sign in"
+  },
+  "skocz6": {
+    "defaultMessage": "Sender name"
+  },
+  "sy6bdj": {
+    "defaultMessage": "You can’t delete yourself."
+  },
+  "t8/QGS": {
+    "defaultMessage": "No programs are connected yet"
+  },
+  "tP9L+H": {
+    "defaultMessage": "Access key"
+  },
+  "tkxbUt": {
+    "defaultMessage": "Something went wrong on this page"
+  },
+  "u5PwAG": {
+    "defaultMessage": "Give the space a name."
+  },
+  "uROha2": {
+    "defaultMessage": "Enter the password again."
+  },
+  "uxmOIh": {
+    "defaultMessage": "Your name as sender"
+  },
+  "v0xaYB": {
+    "defaultMessage": "Add address"
+  },
+  "v335EC": {
+    "defaultMessage": "You're not allowed to do that."
+  },
+  "v4+hcq": {
+    "defaultMessage": "Programs can always read. Choose what else they may do, per account."
+  },
+  "v6t/fz": {
+    "defaultMessage": "Choose a new password for signing in."
+  },
+  "v7s25K": {
+    "defaultMessage": "Please sign in to continue."
+  },
+  "vBc85H": {
+    "defaultMessage": "This can’t be undone."
+  },
+  "vE5oZg": {
+    "defaultMessage": "Sender addresses"
+  },
+  "vJoHU7": {
+    "defaultMessage": "Couldn’t load the waiting messages"
+  },
+  "vk5GIs": {
+    "defaultMessage": "{name} was added."
+  },
+  "w0YwlA": {
+    "defaultMessage": "The server shows another certificate than the one you trusted. If you didn’t expect this, don’t trust it."
+  },
+  "w6LnR5": {
+    "defaultMessage": "address for AI programs"
+  },
+  "wEebuR": {
+    "defaultMessage": "Create key"
+  },
+  "wRHWzw": {
+    "defaultMessage": "Read contacts"
+  },
+  "wWbWzw": {
+    "defaultMessage": "Add this address to your AI program. It asks you to sign in, or uses an access key."
+  },
+  "wabvdt": {
+    "defaultMessage": "Test the connection before you continue."
+  },
+  "wlWpDz": {
+    "defaultMessage": "Calendars and contacts"
+  },
+  "wwTg2g": {
+    "defaultMessage": "{name} was disconnected."
+  },
+  "wyxJrL": {
+    "defaultMessage": "Delete account"
+  },
+  "wzFtF/": {
+    "defaultMessage": "Show or hide names in the sidebar"
+  },
+  "wzY17t": {
+    "defaultMessage": "Encrypted from the start"
+  },
+  "xBLpg3": {
+    "defaultMessage": "This account doesn’t exist"
+  },
+  "xCtTv+": {
+    "defaultMessage": "Asks you before sending"
+  },
+  "xEeFRN": {
+    "defaultMessage": "Changed a space"
+  },
+  "xXbJso": {
+    "defaultMessage": "Sign out"
+  },
+  "xdvv3R": {
+    "defaultMessage": "The server doesn’t offer a secure connection, so OwnBridge won’t send your password to it."
+  },
+  "xfi6sG": {
+    "defaultMessage": "Ask me before sending"
+  },
+  "xpUun/": {
+    "defaultMessage": "Add it to Claude Code"
+  },
+  "xrEhxv": {
+    "defaultMessage": "Setup code"
+  },
+  "xsFq6m": {
+    "defaultMessage": "The server name couldn’t be found. Check it for typos."
+  },
+  "y/bmsG": {
+    "defaultMessage": "Allow"
+  },
+  "y1Z3or": {
+    "defaultMessage": "Language"
+  },
+  "y4487R": {
+    "defaultMessage": "Used when a program doesn’t say which account it means."
+  },
+  "y4Ex/h": {
+    "defaultMessage": "Name of the account"
+  },
+  "y6EDuE": {
+    "defaultMessage": "The connection failed."
+  },
+  "yCoRrT": {
+    "defaultMessage": "Account of {email}"
+  },
+  "yCpHvD": {
+    "defaultMessage": "The server didn’t accept the user name or password."
+  },
+  "yDWvLL": {
+    "defaultMessage": "Add to space"
+  },
+  "yIVuw6": {
+    "defaultMessage": "OwnBridge",
+    "description": "The product name"
+  },
+  "yaK5+i": {
+    "defaultMessage": "Not tested yet"
+  },
+  "ym8xRM": {
+    "defaultMessage": "The program can read but not write drafts, organise or send."
+  },
+  "ynCJUA": {
+    "defaultMessage": "Fingerprint"
+  },
+  "yxguVq": {
+    "defaultMessage": "Discard changes"
+  },
+  "yzOV7h": {
+    "defaultMessage": "Keep a copy of sent mail"
+  },
+  "z9CeGg": {
+    "defaultMessage": "Added a person"
+  },
+  "zI4VpE": {
+    "defaultMessage": "Go to the start page"
+  },
+  "zS+NTZ": {
+    "defaultMessage": "Put a message aside to ask you"
+  },
+  "zVtKal": {
+    "defaultMessage": "{count, plural, =0 {No connected programs} one {# connected program} other {# connected programs}}"
+  },
+  "zg3iyg": {
+    "defaultMessage": "The space has no accounts yet, so the program can’t do anything until you add one."
+  },
+  "znGZg1": {
+    "defaultMessage": "Add the mail account you want AI programs to work with: from your provider or your own server."
+  },
+  "zoJHHE": {
+    "defaultMessage": "Created a space"
+  },
+  "zs7foP": {
+    "defaultMessage": "Every account"
+  },
+  "zx0cbE": {
+    "defaultMessage": "The message couldn’t be sent: {detail}"
+  }
+}

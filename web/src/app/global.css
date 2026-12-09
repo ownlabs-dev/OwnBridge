@@ -1,0 +1,235 @@
+@layer ui-sdk;
+
+:root {
+  --ui-radius: 6px;
+  --ui-font-size: 0.9375rem;
+  --ui-line-height: 1.55;
+  --ui-muted-foreground: light-dark(oklch(0.46 0 0), oklch(0.74 0 0));
+  --ui-primary: light-dark(oklch(0.42 0.14 262), oklch(0.8 0.1 262));
+  --ui-primary-foreground: light-dark(oklch(0.99 0 0), oklch(0.18 0.03 262));
+  --ui-ring-border: light-dark(oklch(0.5 0.12 262), oklch(0.72 0.11 262));
+  --page-background: light-dark(oklch(0.975 0.003 262), oklch(0.17 0.005 262));
+  --ui-font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--page-background);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-font-size);
+  line-height: var(--ui-line-height);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--ui-primary);
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+}
+
+.shell-main,
+.shell-main h1[tabindex='-1'] {
+  min-width: 0;
+  outline: none;
+}
+
+.shell-content {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+/* The wordmark's typeface: Manrope ExtraBold, only the Latin letters, served by OwnBridge itself
+   (fonts/OFL.txt is its licence). Only .brand-name uses it; the rest of the interface keeps
+   the system font. */
+@font-face {
+  font-family: 'OwnBridge Wordmark';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/manrope-800.woff2') format('woff2');
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ui-foreground);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-decoration: none;
+}
+
+/* A filled shape, not an outline icon: it stands on its own without a tile behind it. */
+.brand-mark {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.brand-name {
+  font-family: 'OwnBridge Wordmark', var(--ui-font-sans);
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.gate {
+  display: grid;
+  min-height: 100dvh;
+  padding: 1rem;
+  place-items: center;
+}
+
+.gate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 24rem;
+  padding: 1.75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: calc(var(--ui-radius) * 1.5);
+  background: var(--ui-background);
+}
+
+.gate-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.gate-head h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.gate-head p {
+  margin: 0;
+}
+
+.connect-card {
+  max-width: 30rem;
+}
+
+.connect-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding-left: 1.125rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.gate-language {
+  display: flex;
+  justify-content: center;
+}
+
+/* The language switch (shared/i18n): as wide as its longest name, not the whole row. */
+.language-switch {
+  width: auto;
+  min-width: 7.5rem;
+}
+
+.gate-foot {
+  margin: 0;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* A button that looks like a link, for actions that change the page instead of going to another one. */
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-primary);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  cursor: pointer;
+}
+
+.link-button:focus-visible {
+  outline: 2px solid var(--ui-ring, var(--ui-primary));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (max-width: 480px) {
+  .shell-content {
+    padding: 1.25rem 1rem 3rem;
+  }
+}
+
+/*
+ * Dialogs: wider than the library's 28rem, so forms have room; wide ones for lists of several columns and logs.
+ * Questions asked through confirm() stay narrow: a sentence and two buttons. On a phone all fill the width.
+ */
+[data-slot='dialog-content'] {
+  width: min(40rem, calc(100% - 2rem));
+}
+
+[data-slot='dialog-content'][data-size='wide'] {
+  width: min(60rem, calc(100% - 2rem));
+}
+
+/* Questions asked through confirm(): the shared host renders bare buttons. */
+[data-slot='alert-dialog-content'] > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+[data-slot='alert-dialog-content'] > div:last-child > button:last-child {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+}
+
+[data-slot='alert-dialog-content']::backdrop {
+  background: var(--ui-overlay);
+}
+
+.consent-accounts h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.consent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.consent-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  font-size: 0.875rem;
+}

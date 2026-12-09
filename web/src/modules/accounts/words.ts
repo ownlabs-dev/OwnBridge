@@ -1,0 +1,31 @@
+import type { Account, TestPart } from '../../shared/bridge/index.ts'
+import { t } from '../../shared/i18n/index.ts'
+import { checkText } from '../../shared/servertexts/index.ts'
+
+export function partText(part: TestPart): string {
+  switch (part) {
+    case 'imap':
+      return t({ defaultMessage: 'Incoming mail server' })
+    case 'smtp':
+      return t({ defaultMessage: 'Outgoing mail server' })
+    case 'caldav':
+      return t({ defaultMessage: 'Calendars' })
+    case 'carddav':
+      return t({ defaultMessage: 'Contacts' })
+  }
+}
+
+export type AccountState = { tone: 'positive' | 'warning' | 'neutral'; label: string }
+
+// The state of an account from its last connection test.
+export function accountState(account: Pick<Account, 'checked_at' | 'check_code'>): AccountState {
+  if (!account.checked_at) return { tone: 'neutral', label: t({ defaultMessage: 'Not tested yet' }) }
+  if (!account.check_code) return { tone: 'positive', label: t({ defaultMessage: 'Works' }) }
+  return { tone: 'warning', label: t({ defaultMessage: 'Problem' }) }
+}
+
+// What went wrong at the last test, in words, or null when nothing did.
+export function accountProblem(account: Pick<Account, 'checked_at' | 'check_code'>): string | null {
+  if (!account.checked_at || !account.check_code) return null
+  return checkText(account.check_code, t({ defaultMessage: 'The last connection test failed.' }))
+}

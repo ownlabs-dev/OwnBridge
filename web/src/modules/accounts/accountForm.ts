@@ -1,0 +1,168 @@
+import type { Account, AccountInput, Detected, Pins, Security, TestPart, TestResult, TestResults } from '../../shared/bridge/index.ts'
+
+// The fields of the account forms (Add account, the account's page) and how they become what the API takes.
+
+export type ServerForm = { host: string; port: string; tls: Security; user: string }
+
+export type AccountForm = {
+  name: string
+  address: string
+  display_name: string
+  // The mail account's password; on the account's page "" keeps the stored one.
+  password: string
+  imap: ServerForm
+  smtp: ServerForm
+  // "" uses the incoming mail server's password.
+  smtpPassword: string
+  dav: boolean
+  calendar_url: string
+  contacts_url: string
+  davUser: string
+  davPassword: string
+  // Certificates trusted in this form.
+  pins: Partial<Pins>
+}
+
+export const DEFAULT_PORTS: Record<'imap' | 'smtp', Record<Security, number>> = {
+  imap: { tls: 993, starttls: 143 },
+  smtp: { tls: 465, starttls: 587 },
+}
+
+export function emptyForm(): AccountForm {
+  return {
+    name: '',
+    address: '',
+    display_name: '',
+    password: '',
+    imap: { host: '', port: '993', tls: 'tls', user: '' },
+    smtp: { host: '', port: '465', tls: 'tls', user: '' },
+    smtpPassword: '',
+    dav: false,
+    calendar_url: '',
+    contacts_url: '',
+    davUser: '',
+    davPassword: '',
+    pins: {},
+  }
+}
+
+// The settings found for an address, in the form; what was typed already stays.
+export function withDetected(form: AccountForm, found: Detected): AccountForm {
+  const server = (s: Detected['imap'], kind: 'imap' | 'smtp'): ServerForm => ({
+    host: s.host,
+    port: String(s.port || DEFAULT_PORTS[kind][s.tls]),
+    tls: s.tls === 'starttls' ? 'starttls' : 'tls',
+    user: form[kind].user,
+  })
+  return {
+    ...form,
+    imap: found.imap?.host ? server(found.imap, 'imap') : form.imap,
+    smtp: found.smtp?.host ? server(found.smtp, 'smtp') : form.smtp,
+    dav: Boolean(found.caldav_url || found.carddav_url),
+    calendar_url: found.caldav_url || form.calendar_url,
+    contacts_url: found.carddav_url || form.contacts_url,
+  }
+}
+
+// A stored account in the form; passwords stay empty (the API never returns them).
+export function formOf(account: Account): AccountForm {
+  const server = (s: Account['imap']): ServerForm => ({ host: s.host, port: String(s.port), tls: s.tls, user: s.user })
+  return {
+    name: account.name,
+    address: account.address,
+    display_name: account.display_name,
+    password: '',
+    imap: server(account.imap),
+    smtp: server(account.smtp),
+    smtpPassword: '',
+    dav: Boolean(account.dav.calendar_url || account.dav.contacts_url),
+    calendar_url: account.dav.calendar_url,
+    contacts_url: account.dav.contacts_url,
+    davUser: account.dav.user,
+    davPassword: '',
+    pins: {},
+  }
+}
+
+// Changing the kind of security moves a default port along with it.
+export function withSecurity(server: ServerForm, kind: 'imap' | 'smtp', tls: Security): ServerForm {
+  const defaults = Object.values(DEFAULT_PORTS[kind]).map(String)
+  const port = !server.port || defaults.includes(server.port) ? String(DEFAULT_PORTS[kind][tls]) : server.port
+  return { ...server, tls, port }
+}
+
+export type FormErrors = Partial<Record<'address' | 'password' | 'imapHost' | 'imapPort' | 'smtpHost' | 'smtpPort' | 'dav', true>>
+
+const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@.]+$/
+const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i
+
+function portOk(port: string): boolean {
+  const n = Number(port)
+  return /^\d+$/.test(port) && n > 0 && n < 65536
+}
+
+// What is missing or can't be right; passwordNeeded: false on the account's page, where "" keeps the stored one.
+export function validate(form: AccountForm, passwordNeeded: boolean): FormErrors {
+  const errors: FormErrors = {}
+  if (!ADDRESS.test(form.address.trim())) errors.address = true
+  if (passwordNeeded && !form.password) errors.password = true
+  if (!HOST.test(form.imap.host.trim())) errors.imapHost = true
+  if (!portOk(form.imap.port)) errors.imapPort = true
+  if (!HOST.test(form.smtp.host.trim())) errors.smtpHost = true
+  if (!portOk(form.smtp.port)) errors.smtpPort = true
+  if (form.dav && !form.calendar_url.trim() && !form.contacts_url.trim()) errors.dav = true
+  return errors
+}
+
+// What the API takes. Empty user names mean the address; passwords that weren't typed are left out.
+export function toInput(form: AccountForm): AccountInput {
+  const address = form.address.trim()
+  const server = (s: ServerForm) => ({ host: s.host.trim(), port: Number(s.port), tls: s.tls, user: s.user.trim() || address })
+  const passwords: AccountInput['passwords'] = {}
+  if (form.password) passwords.imap = form.password
+  if (form.smtpPassword) passwords.smtp = form.smtpPassword
+  if (form.dav && form.davPassword) passwords.dav = form.davPassword
+  return {
+    name: form.name.trim() || address,
+    address,
+    display_name: form.display_name.trim(),
+    imap: server(form.imap),
+    smtp: server(form.smtp),
+    dav: form.dav
+      ? { calendar_url: form.calendar_url.trim(), contacts_url: form.contacts_url.trim(), user: form.davUser.trim() || address }
+      : { calendar_url: '', contacts_url: '', user: '' },
+    pins: form.pins,
+    passwords,
+  }
+}
+
+// Which certificate a part of the test belongs to: calendars and contacts share one server.
+export function pinOf(part: TestPart): keyof Pins {
+  return part === 'caldav' || part === 'carddav' ? 'dav' : part
+}
+
+// A result that waits for the person to trust the server's certificate.
+export function needsTrust(result: TestResult | undefined): boolean {
+  return Boolean(result && !result.ok && (result.code === 'cert_untrusted' || result.code === 'cert_changed') && result.cert?.fingerprint)
+}
+
+// The parts of a test, in the order they are shown; calendars and contacts only when they were tested.
+export function testParts(results: TestResults): TestPart[] {
+  const parts: TestPart[] = ['imap', 'smtp']
+  if (results.caldav) parts.push('caldav')
+  if (results.carddav) parts.push('carddav')
+  return parts
+}
+
+// Whether the account may be saved after this test: mail in and out works, and calendars and contacts work if
+// they are used.
+export function testPassed(results: TestResults | null): boolean {
+  if (!results) return false
+  return testParts(results).every((part) => results[part]?.ok)
+}
+
+// A fingerprint in readable groups: "AB:CD:…" (the server sends hex, with or without colons).
+export function formatFingerprint(fingerprint: string): string {
+  const hex = fingerprint.replace(/[^0-9a-f]/gi, '').toUpperCase()
+  return hex.match(/.{1,2}/g)?.join(':') ?? fingerprint
+}

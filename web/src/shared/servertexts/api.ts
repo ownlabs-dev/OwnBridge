@@ -1,0 +1,37 @@
+import { defineMessages } from '../i18n/index.ts'
+
+// The web API's error codes, in words for people. api.json has the server's English texts; servertexts.test.ts
+// checks that every code is here with the same values.
+export const API_ERRORS = defineMessages({
+  access_name_needed: { defaultMessage: 'Give the access key a name.' },
+  access_not_found: { defaultMessage: 'This access no longer exists.' },
+  account_name_needed: { defaultMessage: 'Give the account a name.' },
+  account_not_found: { defaultMessage: 'This account no longer exists.' },
+  account_not_in_space: { defaultMessage: 'The account {address} is not in this space.' },
+  address_invalid: { defaultMessage: '“{address}” is not a valid e-mail address.' },
+  already_set_up: { defaultMessage: 'OwnBridge is set up already. Sign in instead.' },
+  autodetect_failed: { defaultMessage: 'No settings were found for {domain}. Enter them from your provider’s help pages.' },
+  default_account_not_in_space: { defaultMessage: 'The default account must be one of the space’s accounts.' },
+  delete_self: { defaultMessage: 'You can’t delete yourself.' },
+  email_taken: { defaultMessage: 'There is someone with the address {email} already.' },
+  expiry_invalid: { defaultMessage: 'An access key can last between 1 and {max} days.' },
+  host_invalid: { defaultMessage: '“{host}” is not a valid server name.' },
+  host_not_allowed: { defaultMessage: 'OwnBridge may not connect to {host}: it is an address in a private network.' },
+  oauth_request_not_found: { defaultMessage: 'This request has expired or was answered already. Start connecting again in the program.' },
+  password_needed: { defaultMessage: 'Enter the password of the mail account.' },
+  password_short: { defaultMessage: 'Use at least {min} characters.' },
+  password_wrong: { defaultMessage: 'The current password is wrong.' },
+  pending_not_found: { defaultMessage: 'This message is no longer waiting: it was sent, discarded or has expired.' },
+  pending_send_failed: { defaultMessage: 'The message couldn’t be sent: {detail}' },
+  port_invalid: { defaultMessage: '“{port}” is not a valid port.' },
+  rate_limited: { defaultMessage: 'Too many requests. Try again in a moment.' },
+  recipient_invalid: { defaultMessage: '“{pattern}” is neither an address nor a domain like @example.com.' },
+  setup_code_wrong: { defaultMessage: 'The setup code is wrong.' },
+  slug_invalid: { defaultMessage: '“{slug}” can’t be used in an address. Use lower-case letters, digits and dashes.' },
+  slug_taken: { defaultMessage: 'The address part “{slug}” is used already.' },
+  space_accounts_fixed: { defaultMessage: 'The accounts of this space can’t be changed.' },
+  space_fixed: { defaultMessage: 'This space can’t be deleted.' },
+  space_name_needed: { defaultMessage: 'Give the space a name.' },
+  space_not_found: { defaultMessage: 'This space no longer exists.' },
+  user_not_found: { defaultMessage: 'This person no longer exists.' },
+})
