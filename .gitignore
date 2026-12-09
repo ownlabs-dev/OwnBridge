@@ -1,0 +1,16 @@
+/bin/
+/data/
+/dist/
+/web/node_modules/
+/web/dist/
+# The web build (make web) writes here; only the placeholder that keeps
+# the folder (and a build without the web interface) is committed.
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+
+# Local Go workspaces
+go.work
+go.work.sum
+
+# Local settings of code tools
+.serena/

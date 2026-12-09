@@ -1,0 +1,300 @@
+# Architecture
+
+OwnBridge is a self-hosted program in Go that lets AI programs work with
+**existing** mail, calendar and contact accounts through the Model Context
+Protocol (MCP). A person signs in, adds connections to mail servers they
+already use (IONOS, mailbox.org, Fastmail, their own server …) and groups
+them into **spaces**. Every space has its own MCP address; AI programs
+connect to a space and work with its accounts through OwnBridge.
+
+- Mail over IMAP (reading, organising, drafts) and SMTP submission (sending).
+- Calendars over CalDAV, contacts over CardDAV (optional per account).
+- Only standard protocols with a password or app password in this version:
+  no Gmail/Microsoft OAuth, no WebDAV files.
+
+The mail tools have the same names, inputs and outputs as OwnMail's
+mailbox MCP (`/mcp` of an OwnMail server), so agents and prompts keep
+working when someone moves to OwnMail.
+
+## One process
+
+`ownbridge serve` is one process with one HTTP listener:
+
+| Path | What |
+|---|---|
+| `/` | the web interface (React, embedded with build tag `webui`) |
+| `/api/…` | the web interface's JSON API (session cookie + `X-Ownbridge-Request: 1` on changes) |
+| `/api/auth/…` | sign-in (sesam) |
+| `/mcp`, `/mcp/{slug}`, `/mcp/a/{slug}` | MCP endpoints (Streamable HTTP, stateless, JSON responses) |
+| `/oauth/…`, `/.well-known/…` | OAuth 2.1 for MCP programs (sesam `oauthserver`) |
+
+Data lives in the data directory (`-data`, `OWNBRIDGE_DATA`):
+
+| Path | What |
+|---|---|
+| `<data>/ownbridge.db` | SQLite (ablage + sesam tables) |
+| `<data>/secret.key` | panzerschrank key that seals every account password and pending message. Losing it means entering every password again. |
+
+## Packages
+
+```
+cmd/ownbridge/          serve, version, admin reset-password; flags with OWNBRIDGE_* env (flags.go)
+internal/control/       the single place where operations and permission checks live (Actor)
+internal/store/         ablage repositories (repos.go); no joins, batch-load related rows
+internal/secrets/       panzerschrank box and the frozen purpose strings
+internal/netguard/      which addresses OwnBridge may connect to; dialer; byte-budget connection
+internal/remote/        shared types for remote endpoints (Endpoint, Creds, TLS pinning, sanitising errors)
+internal/remote/imap/   IMAP connections: connect, pool per account, capabilities, folder roles, connection test
+internal/remote/smtp/   SMTP submission: implicit TLS (465) or STARTTLS (587), never plaintext; connection test
+internal/remote/dav/    CalDAV/CardDAV clients (emersion/go-webdav) with netguard transport and size limits; discovery
+internal/autodetect/    settings for an address: built-in provider list, DNS SRV (RFC 6186), autoconfig.<domain>
+internal/msgtext/       reading messages: header with a size cap, text parts, HTML to text (from OwnMail)
+internal/compose/       building drafts, replies and forwards (from OwnMail's client/compose.go)
+internal/mail/          mail operations on accounts over IMAP/SMTP (OwnMail's mail/client counterpart, no MCP)
+internal/calendar/      calendar operations over CalDAV
+internal/contacts/      contact operations over CardDAV
+internal/mcpd/          the MCP endpoints: authentication, spaces, rights, limits, tools
+internal/oauth/         OAuth for MCP programs (sesam oauthserver), consent with narrowing
+internal/api/           the web interface's HTTP API, one file per area
+internal/webui/         serves the embedded web interface (build tag webui; dist/ built from web/)
+web/                    React + Vite + ui-sdk (see web/AGENTS.md)
+```
+
+Code taken over from OwnMail carries a comment `// From ownmail <path> (<commit>), adapted: …`.
+
+## Vocabulary
+
+- **User**: a person who signs in. The first one becomes admin with the
+  setup code from the log and invites others. Every user sees only their own
+  accounts, spaces and accesses; admins additionally manage users. Nothing is
+  shared between users.
+- **Account** (Konto): one connection to an existing mail account: IMAP +
+  SMTP, optionally CalDAV and CardDAV, with sealed passwords. Has a primary
+  address and further sender addresses (identities).
+- **Space** (Bereich): a set of accounts with its own MCP address and the
+  rights per account. Three kinds:
+  - `all`: "All accounts", one per user, created with the user. Slugs are
+    unique on the server: the first user's is `all`, later users get
+    `all-<local part of their email>` (a number appended when taken); the
+    slug can be changed. Every new account is offered to it (pre-selected,
+    read only) when it is added.
+  - `custom`: chosen by the user (`/mcp/{slug}`, slug from the name, unique on the server).
+  - `account`: exactly one account, created and deleted with the account,
+    shown on the account's page, not in the list of spaces (`/mcp/a/{slug}`).
+- **Access** (Zugang): a key to one space: an access token (`obr_…`, shown
+  once, stored as SHA-256) or an OAuth connection of a program. An access can
+  only narrow what the space allows (e.g. "read only"), never widen it.
+
+## Rights
+
+Per account in a space (`space_accounts` row):
+
+| Right | Mail tools |
+|---|---|
+| `read` (always) | list_mailboxes, list_folders, search_messages, get_message, get_attachment, get_thread |
+| `drafts` | save_draft, delete_draft |
+| `organise` | set_flags, move_messages, copy_messages, delete_messages, create_folder, rename_folder, delete_folder |
+| `send` | send_message, reply_message, forward_message |
+
+Sending has a **send policy**: `allowlist` (only to addresses/domains in
+`allowed_recipients`, the counterpart of OwnMail's "send-inside") or
+`anyone` (OwnMail's "send-outside"). Independently, **confirm** puts every
+message into a queue in the web interface where a person sends or discards
+it (expires after 24 hours). Recipients not on the allowlist count against a
+cap of 100 per account in a rolling 24 hours (as OwnMail).
+
+Calendar: `none`, `read`, `write`. Contacts: `none`, `read`, `write`.
+
+The rights a program has are `space rights ∩ access narrowing`. A program
+sees only the tools it may use in at least one account of the space; every
+call checks the rights for the account it touches. In `list_mailboxes`
+rights are named like OwnMail: `read`, `write` (drafts or organise),
+plus `send-inside` / `send-outside` for the policy.
+
+Rights are checked only in `internal/control` (`control.Access` and its
+methods); `internal/mcpd` and `internal/api` only translate.
+
+## MCP endpoints and spaces
+
+- `/mcp/{slug}`, `/mcp/a/{slug}`: the space's endpoint. OAuth tokens are
+  bound to this address (RFC 8707 resource); a token for another space is
+  refused. Access tokens (`obr_…`) work only at their space's address.
+- `/mcp`: accepts an access token and works in its space (for programs set
+  up by hand with a fixed header). OAuth discovery points at the space
+  addresses, not here.
+- Protected-resource metadata per address (RFC 9728 path insertion):
+  `/.well-known/oauth-protected-resource/mcp/{slug}`.
+- The server instructions name the space and its accounts.
+- `mailbox` (input) is an account's primary address; omitted means the
+  space's default account (`own: true` in `list_mailboxes`).
+- Message ids: `<account address>/<base64url folder name>/<uidvalidity>/<uid>`,
+  opaque to programs. A renamed folder or a new UIDVALIDITY makes old ids
+  answer "not found" instead of naming another message.
+- Moving or copying between two accounts is not supported in this version.
+- `get_out_of_office` / `set_out_of_office` are not offered (would need
+  ManageSieve).
+
+### Mail tools (OwnMail compatible)
+
+See OwnMail `internal/mail/mcpd/tools.go` and `send.go` for the exact
+schemas; OwnBridge keeps names, JSON field names and meanings. Additions:
+`sentOut` gains `pending` (bool) and `confirm_hint` (string) when the
+message waits for a person.
+
+### Calendar tools
+
+| Tool | Right | Input → Output |
+|---|---|---|
+| `list_calendars` | read | `mailbox?` → `{calendars:[{id,name,description,color,mailbox,read_only}]}` |
+| `search_events` | read | `calendar?` (id; omit: all of the space's calendars), `mailbox?`, `start`, `end` (RFC 3339 or YYYY-MM-DD, at most 366 days), `text?`, `limit?` (≤200) → `{events:[eventOut], stopped?}`; recurring events expanded within the range |
+| `get_event` | read | `id` → `eventOut` with description |
+| `create_event` | write | `calendar`, `title`, `start`, `end` or `all_day`, `location?`, `description?`, `time_zone?`, `attendees?` (stored only; no invitations are sent), `recurrence?` (RRULE) → `{id, etag}` |
+| `update_event` | write | `id`, `etag` (from get_event; If-Match), changed fields → `{id, etag}` |
+| `delete_event` | write | `id`, `confirm` → `{ok}` |
+
+`eventOut`: `id` (`<account>/<b64url calendar path>/<b64url object name>[#<recurrence-id>]`),
+`calendar`, `title`, `start`, `end`, `all_day`, `time_zone`, `location`,
+`description` (fenced), `organizer`, `attendees[{email,name,status}]`,
+`recurrence`, `etag`. Text written by others (titles, descriptions,
+locations) is fenced like mail content.
+
+### Contact tools
+
+| Tool | Right | Input → Output |
+|---|---|---|
+| `list_address_books` | read | `mailbox?` → `{address_books:[{id,name,description,mailbox,read_only}]}` |
+| `search_contacts` | read | `text?` (name, email, phone, organisation), `address_book?`, `mailbox?`, `limit?` (≤200) → `{contacts:[contactOut]}` |
+| `get_contact` | read | `id` → `contactOut` with notes |
+| `create_contact` | write | `address_book`, `name`, `emails[]`, `phones[]`, `organization?`, `title?`, `addresses[]?`, `birthday?`, `notes?` → `{id, etag}` |
+| `update_contact` | write | `id`, `etag`, changed fields → `{id, etag}` |
+| `delete_contact` | write | `id`, `confirm` → `{ok}` |
+
+## Data model (`internal/store/repos.go`)
+
+ablage rows; times are whole seconds; `*T` is optional.
+
+```
+userRow            ID, Email(unique), AuthUserID(*string ref auth_users unique), Admin bool, Language, CreatedAt,
+                   SealedKey (the user's data key, sealed with the master key),
+                   MaxAccounts, MaxSpaces, MaxAccesses int (0 = no limit; set by admins)
+accountRow         ID, UserID(ref users cascade index), Name, Address, DisplayName,
+                   IMAPHost, IMAPPort, IMAPTLS ("tls"|"starttls"), IMAPUser, IMAPPin (sha256 hex of leaf cert DER, "" = normal verification),
+                   SMTPHost, SMTPPort, SMTPTLS, SMTPUser, SMTPPin,
+                   DAVCalendarURL, DAVContactsURL, DAVUser, DAVPin,
+                   SecretIMAP, SecretSMTP, SecretDAV (sealed; SMTP/DAV "" = same as IMAP),
+                   SentCopy ("auto"|"on"|"off"), SentFolder, DraftsFolder, TrashFolder (overrides, "" = detect),
+                   CreatedAt, CheckedAt(*), CheckCode (last test result code, "" = fine)
+identityRow        ID, AccountID(ref accounts cascade index), Address, DisplayName
+spaceRow           ID, UserID(ref users cascade index), Name, Slug(unique), Kind ("all"|"custom"|"account"),
+                   AccountID(*string ref accounts cascade unique; only for kind account), DefaultAccountID(*string ref accounts setnull), CreatedAt
+spaceAccountRow    ID, SpaceID(ref spaces cascade index), AccountID(ref accounts cascade index),
+                   Drafts, Organise, Send bool, SendPolicy ("allowlist"|"anyone"), Confirm bool,
+                   Calendar, Contacts ("none"|"read"|"write")
+allowedRecipientRow ID, SpaceAccountID(ref space_accounts cascade index), Pattern ("ann@x.de" or "@x.de", lowercased)
+accessRow          ID, UserID(ref users cascade index), SpaceID(ref spaces cascade index), Name, Kind ("token"|"oauth"),
+                   TokenHash(unique when token; "" for oauth), OAuthClientID, OAuthGrantID,
+                   ReadOnly bool, NoSend bool (narrowing), CreatedAt, LastUsedAt(*), ExpiresAt(*)
+pendingSendRow     ID, UserID, SpaceID, AccountID, AccessID, CreatedAt, ExpiresAt,
+                   Sealed (envelope + message, sealed), Summary (sealed JSON: from, to, subject, first lines)
+sendMarkRow        ID, AccountID(index), At  (recipients not on the allowlist, rolling 24 h)
+activityRow        ID, Seq(unique), At, UserID, Actor, Action, Target, Detail  (never secrets, never mail content)
+settingRow         ID, Value
+```
+
+## Secrets
+
+- Envelope encryption. The **master key** comes from a replaceable key
+  source (`secrets.KeySource`; default `<data>/secret.key`, panzerschrank;
+  the source is an interface so the key can live somewhere other than a file). Every user has a random **data
+  key**, sealed with the master key; the user's secrets are sealed with the
+  data key. Deleting a user deletes the key, so their passwords cannot be
+  opened from old backups once it is gone. Opened data keys are cached in
+  memory for a few minutes, never logged.
+- Purposes (frozen once released):
+  - master key: `"ownbridge user key\x00" + userID`
+  - user key: `"ownbridge account secret\x00" + accountID + "\x00" + ("imap"|"smtp"|"dav")`
+  - user key: `"ownbridge pending send\x00" + pendingID`
+- Binding the account id into the purpose means a sealed value copied to
+  another row does not open.
+- Passwords are opened only to sign in to the remote server and are never
+  returned by the API (it says whether one is set).
+- Errors from remote servers go through `remote.Clean` (removes password and
+  user name, cuts to 300 bytes, printable only); MCP tools return fixed
+  sentences; only the connection test in the web interface shows the cleaned
+  server text.
+
+## Remote connections
+
+- `netguard.Policy{AllowPrivate}`: resolve once, refuse non-public
+  addresses unless `-allow-private-hosts`, dial exactly the checked address.
+- TLS is required (implicit TLS or STARTTLS). Certificates are verified
+  normally; for self-signed ones the connection test shows the SHA-256
+  fingerprint and the person confirms it, which pins it (`*Pin` fields).
+  There is never a "skip verification".
+- Every connection has a byte budget and idle timeout
+  (`netguard.LimitConn`, from OwnMail's `transfer.limitConn`).
+- IMAP connections are pooled per account (at most 2, closed after 5
+  minutes idle), only in memory.
+
+## Limits (as OwnMail where it applies)
+
+1000 ids per call; 50 results per page; one search reads at most 256 MB and
+runs at most 10 s, then returns `next_cursor`; 200 KB message text; 10 MB
+attachment; 32 MB request body on MCP, 1 MB on the API; no JSON-RPC batches;
+600 requests per access and 1200 per account in 5 minutes, 4 concurrent tool
+calls per account (`429` with `Retry-After`).
+
+## Web API (`internal/api`)
+
+JSON, errors as `{"error": "<English text>", "code": "<stable code>", "params": {…}}`.
+Changing requests need the session cookie and `X-Ownbridge-Request: 1`.
+
+```
+GET    /api/setup                         {needed: bool}
+POST   /api/setup                         {code, email, password} → session
+POST   /api/auth/signin                   {email, password} ; POST /api/auth/signout
+GET    /api/me                            {id, email, admin, language} ; PATCH {language}
+POST   /api/me/password                   {current, new}
+
+GET    /api/users  (admin)                ; POST {email, password, admin} ; DELETE /api/users/{id}
+PATCH  /api/users/{id} (admin)           {admin?, max_accounts?, max_spaces?, max_accesses?}  (limits on a shared installation)
+GET    /healthz                           200 "ok" when the database answers (no sign-in)
+
+POST   /api/autodetect                    {address} → {imap:{host,port,tls}, smtp:{…}, caldav_url, carddav_url, source}
+POST   /api/accounts/test                 {account fields + passwords, or id to reuse stored passwords} →
+                                          {imap: testResult, smtp: testResult, caldav?: testResult, carddav?: testResult}
+       testResult = {ok, code, detail, cert:{fingerprint, trusted, subject, not_after}?, folders?:n}
+GET    /api/accounts                      [{id, name, address, display_name, imap:{host,port,tls,user,pinned}, smtp:{…},
+                                            dav:{calendar_url, contacts_url, user, pinned}, has:{imap,smtp,dav}, sent_copy,
+                                            identities:[{address,display_name}], checked_at, check_code, space_slug}]
+POST   /api/accounts                      {… fields, passwords: {imap, smtp?, dav?}, pins, spaces: [space ids to add it to]} → account
+GET    /api/accounts/{id} ; PATCH /api/accounts/{id} (passwords optional) ; DELETE /api/accounts/{id}
+
+GET    /api/spaces                        [{id, name, slug, kind, url, default_account_id, accounts:[spaceAccount], accesses: n}]
+       spaceAccount = {account_id, address, drafts, organise, send, send_policy, confirm, allowed_recipients:[…], calendar, contacts}
+POST   /api/spaces                        {name, slug?, accounts:[spaceAccount]} ; GET/PATCH/DELETE /api/spaces/{id}
+                                          (kind all/account: no delete; account space: accounts fixed)
+
+GET    /api/spaces/{id}/accesses          [{id, name, kind, read_only, no_send, created_at, last_used_at, expires_at, client_name?}]
+POST   /api/spaces/{id}/accesses          {name, read_only, no_send, expires_in_days?} → {access, token} (token only here)
+DELETE /api/accesses/{id}
+
+GET    /api/pending                       [{id, space, account, from, to[], cc[], subject, preview, created_at, expires_at}]
+POST   /api/pending/{id}/send ; POST /api/pending/{id}/discard
+
+GET    /api/activity?limit=
+
+GET    /api/oauth/requests/{id}           consent: {client_name, client_uri, space:{name, accounts}, redirect_host}
+POST   /api/oauth/requests/{id}           {approve: bool, read_only, no_send} → {redirect}
+```
+
+## Testing
+
+- Unit tests per package; IMAP against go-imap's `imapmemserver`, SMTP
+  against a go-smtp server, DAV against go-webdav's server in `httptest`.
+- Fuzz tests for ids, cursors, MIME, iCalendar, vCard and DAV XML.
+- Secret tests: a known password never appears in logs, API answers, tool
+  errors or activity.
+- End to end (`scripts/e2e.sh`): a local OwnMail as the remote server,
+  OwnBridge with `-allow-private-hosts` and a pinned certificate, a real MCP
+  client (go-sdk) through OAuth and an access token.

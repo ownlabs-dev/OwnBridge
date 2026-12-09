@@ -1,0 +1,42 @@
+name: Bug report
+description: Something does not work as described
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+  - type: input
+    id: version
+    attributes:
+      label: OwnBridge version
+      description: Output of `ownbridge version`, or the image tag you run.
+      placeholder: 0.1.0 or edge-abc1234
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Mail provider
+      description: Which provider or server the account is at (IONOS, mailbox.org, Fastmail, own Dovecot, …), if it matters.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Adding an account, Mail tools, Calendar tools, Contact tools, Spaces and rights, Access keys and connecting programs, Waiting messages, Web interface, Running (Docker, systemd), Other]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker compose logs ownbridge --since 10m` or `journalctl -u ownbridge --since '10 min ago'`. Remove addresses and anything else you do not want to share."
+      render: text

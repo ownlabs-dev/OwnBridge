@@ -1,0 +1,126 @@
+# Lists a release of OwnBridge in the official MCP Registry
+# (registry.modelcontextprotocol.io) as io.github.ownlabs-dev/ownbridge
+# (server.json): a space's MCP address, https://{host}/mcp/{space}. It is a
+# remote with the host and the space as variables: every person runs their
+# own server, so there is no fixed address and no package to install.
+#
+# release.yml calls it after a release is published. It can also be run by
+# hand from main (Actions -> mcp-registry -> Run workflow) for an existing
+# release, e.g. when that call failed; without a version it takes the latest
+# release. Only published releases are listed.
+#
+# The version in server.json is set from the release here; the one committed
+# may be older and is not what gets listed. A version once listed cannot be
+# changed in the registry, so a version that is already there is skipped and
+# a re-run is harmless.
+#
+# Signing in uses the run's GitHub OIDC token, which grants the namespace
+# io.github.ownlabs-dev/*; there is no stored secret.
+name: mcp-registry
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "The release version X.Y.Z (without v)."
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version X.Y.Z (without v). Empty: the latest release."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-registry
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # sign in to the MCP Registry with GitHub OIDC
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      REF: ${{ github.ref }}
+      INPUT_VERSION: ${{ inputs.version }}
+      MCP_PUBLISHER_VERSION: v1.8.21
+      REGISTRY: https://registry.modelcontextprotocol.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          if [ "$REF" != refs/heads/main ]; then
+            echo "::error::Listings are published from main; this run is on $REF."
+            exit 1
+          fi
+          version=$INPUT_VERSION
+          if [ -z "$version" ]; then
+            version=$(gh release view --json tagName --jq .tagName)
+            version=${version#v}
+          fi
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Not a version: $version"; exit 1; }
+          draft=$(gh release view "v$version" --json isDraft --jq .isDraft) || { echo "::error::There is no release v$version."; exit 1; }
+          [ "$draft" = false ] || { echo "::error::Release v$version is a draft."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set the version in server.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          jq --arg v "$VERSION" '.version = $v' server.json > server.json.tmp
+          mv server.json.tmp server.json
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Pinned and checked against its Sigstore signature, as the registry's
+      # guide does; raise MCP_PUBLISHER_VERSION on purpose.
+      - name: Download mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base=https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION
+          mkdir -p "$RUNNER_TEMP/mcp-publisher"
+          cd "$RUNNER_TEMP/mcp-publisher"
+          curl -fsSL -o "$archive" "$base/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          echo "$RUNNER_TEMP/mcp-publisher" >> "$GITHUB_PATH"
+
+      - name: Validate
+        run: mcp-publisher validate server.json
+
+      - name: Sign in
+        run: mcp-publisher login github-oidc
+
+      - name: Publish
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          name=$(jq -r .name server.json)
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$REGISTRY/v0.1/servers/${name//\//%2F}/versions/$VERSION")
+          if [ "$code" = 200 ]; then
+            echo "$name $VERSION is listed already." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mcp-publisher publish server.json
+          echo "Listed $name $VERSION: $REGISTRY/v0.1/servers/${name//\//%2F}/versions/$VERSION" >> "$GITHUB_STEP_SUMMARY"

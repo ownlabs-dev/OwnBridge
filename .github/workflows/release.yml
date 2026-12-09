@@ -1,0 +1,162 @@
+# Releases OwnBridge: a version tag vX.Y.Z, the image with the tags X.Y.Z,
+# X.Y, X and latest (multi-arch, image.yml), and a GitHub release with the
+# notes. `edge` keeps coming from every push to main (image.yml).
+#
+# Run by hand from main (Actions -> release -> Run workflow), when the
+# maintainer decides a version should go out:
+#   dry-run  computes the version and the notes and shows them in the run's
+#            summary; publishes nothing (the default).
+#   release  builds and pushes the image, then pushes the tag and publishes
+#            the release (as "latest"), then lists it in the MCP Registry
+#            (mcp-registry.yml).
+#
+# The version comes from the Conventional Commits since the last tag
+# vX.Y.Z (scripts/next-version.sh: fix:/perf: patch, feat: minor, "!" or
+# "BREAKING CHANGE:" major; the first release is 0.1.0). Without such
+# commits there is nothing to release and the run says so. Nothing ever
+# tags or releases on its own.
+#
+# The image is pushed first and the release published last, with the
+# image's digest in its notes, so a release never names an image that does
+# not exist.
+#
+# A failed run can be re-run, or the workflow started again: the tag is
+# made together with the release (gh release create --target), so there is
+# never a tag without its release that would make the next run see nothing
+# to release. An existing release is kept.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run: show the version and notes. release: publish it."
+        type: choice
+        options: [dry-run, release]
+        default: dry-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
+    steps:
+      # The whole history and the tags, to find the last release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        env:
+          MODE: ${{ inputs.mode }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = release ] && [ "$REF" != refs/heads/main ]; then
+            echo "::error::Releases are made from main; this run is on $REF."
+            exit 1
+          fi
+          out=$(scripts/next-version.sh notes.md)
+          echo "$out" | tee -a "$GITHUB_OUTPUT"
+          version=$(sed -n 's/^version=//p' <<<"$out")
+          previous=$(sed -n 's/^previous=//p' <<<"$out")
+          {
+            if [ -z "$version" ]; then
+              echo "No feat:, fix: or perf: commits since ${previous:+v}${previous:-the start}; nothing to release."
+            else
+              echo "# v$version ($MODE)"
+              echo
+              echo "Previous release: ${previous:+v}${previous:-none}."
+              echo
+              cat notes.md
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.version != ''
+        with:
+          name: release-notes
+          path: notes.md
+          retention-days: 7
+
+  image:
+    needs: plan
+    if: inputs.mode == 'release' && needs.plan.outputs.version != ''
+    permissions:
+      contents: read
+      packages: write # push the image
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  publish:
+    needs: [plan, image]
+    if: inputs.mode == 'release' && needs.plan.outputs.version != '' && needs.image.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the tag, create the release
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      PREVIOUS: ${{ needs.plan.outputs.previous }}
+      DIGEST: ${{ needs.image.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+      - name: Tag and publish
+        run: |
+          set -euo pipefail
+          tag=v$VERSION
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::The image job reported no digest."; exit 1; }
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag exists; nothing more to do."
+            exit 0
+          fi
+          # A tag made by hand on another commit would be released as is.
+          if have=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null); then
+            [ "$have" = "$SHA" ] || { echo "::error::Tag $tag exists on $have, not on $SHA."; exit 1; }
+          fi
+          {
+            cat notes.md
+            echo "## Image"
+            echo
+            echo "\`ghcr.io/ownlabs-dev/ownbridge:$VERSION\`"
+            echo
+            echo "Image: ghcr.io/ownlabs-dev/ownbridge@$DIGEST"
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "**Full changes:** https://github.com/$GH_REPO/compare/v$PREVIOUS...$tag"
+            fi
+          } > body.md
+          # The release creates the tag on this commit in the same call.
+          flags=(--target "$SHA" --title "$tag" --notes-file body.md)
+          case "$VERSION" in
+            *-*) flags+=(--prerelease --latest=false) ;;
+            *) flags+=(--latest) ;;
+          esac
+          gh release create "$tag" "${flags[@]}"
+          echo "Released $tag (image $DIGEST)." >> "$GITHUB_STEP_SUMMARY"
+
+  # Lists the published release in the MCP Registry. Runs after the release
+  # and changes nothing in it; if it fails, run mcp-registry by hand.
+  mcp-registry:
+    needs: [plan, publish]
+    if: inputs.mode == 'release' && needs.plan.outputs.version != '' && needs.publish.result == 'success'
+    permissions:
+      contents: read
+      id-token: write # sign in to the MCP Registry
+    uses: ./.github/workflows/mcp-registry.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}

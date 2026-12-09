@@ -1,0 +1,125 @@
+# OwnBridge on any server with Docker. See docs/Docker.md.
+#
+#   printf 'OWNBRIDGE_HOSTNAME=bridge.example.com\nACME_EMAIL=you@example.com\n' > .env
+#   docker compose up -d
+#   docker compose logs ownbridge | grep setup_code
+#
+# Then open https://<OWNBRIDGE_HOSTNAME>/ and create the first user with
+# the code. (Keep the settings in .env next to this file, so later docker
+# compose commands find them.)
+#
+# Two containers:
+#   ownbridge  the program; its one port (8080, plain HTTP) is reachable
+#              only on the network below.
+#   caddy      serves it over HTTPS on 443 for OWNBRIDGE_HOSTNAME
+#              (certificate from Let's Encrypt) and redirects port 80 to it.
+#
+# Testing on your own computer without a public name:
+#   printf 'OWNBRIDGE_HOSTNAME=bridge.localhost\nCADDY_TLS=internal\n' > .env
+#   docker compose up -d
+# (a certificate from a local, self-signed authority; see docs/Docker.md).
+
+name: ownbridge
+
+services:
+  ownbridge:
+    # latest follows the releases. Pin X.Y.Z to stay on one version.
+    image: ${OWNBRIDGE_IMAGE:-ghcr.io/ownlabs-dev/ownbridge:latest}
+    restart: unless-stopped
+    environment:
+      # The address people and AI programs use. OAuth tokens of AI programs
+      # are bound to it: after changing it, connect the programs again.
+      OWNBRIDGE_PUBLIC_URL: https://${OWNBRIDGE_HOSTNAME:?the name OwnBridge is reached at, e.g. bridge.example.com}
+      # Only Caddy reaches port 8080; its X-Forwarded-For/-Proto are
+      # believed (the visitor's address for sign-in limits, and HTTPS for
+      # the secure session cookie). Caddy's fixed address below.
+      OWNBRIDGE_TRUSTED_PROXIES: 10.255.26.2
+      # Mail servers on private addresses (a server in your own network)
+      # are refused unless this is true. See docs/Security.md.
+      OWNBRIDGE_ALLOW_PRIVATE_HOSTS: ${OWNBRIDGE_ALLOW_PRIVATE_HOSTS:-false}
+      OWNBRIDGE_LOG_FORMAT: ${OWNBRIDGE_LOG_FORMAT:-text}
+      TZ: ${TZ:-UTC}
+    expose:
+      - "8080"
+    networks:
+      - ownbridge
+    volumes:
+      # ownbridge.db and secret.key: back up both (docs/Reference.md).
+      - ownbridge-data:/data
+    # Writes only to /data and a small /tmp (SQLite's temporary files).
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+
+  caddy:
+    # Caddy 2.11.9; update tag and digest together.
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      - ownbridge
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      OWNBRIDGE_HOSTNAME: ${OWNBRIDGE_HOSTNAME:?the name OwnBridge is reached at, e.g. bridge.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      # Exactly "acme" (default: certificate from Let's Encrypt) or
+      # "internal" (a local, self-signed authority; tests only).
+      CADDY_TLS: ${CADDY_TLS:-acme}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy-data:/data     # certificates and the ACME account
+      - caddy-config:/config
+    # The image runs as root (its volumes belong to root), here without
+    # any capability except binding ports 80 and 443.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      ownbridge:
+        ipv4_address: 10.255.26.2
+
+configs:
+  caddyfile:
+    # {$VAR} is read by Caddy from its environment when it starts.
+    content: |
+      {
+      	email "{$$ACME_EMAIL}"
+      	skip_install_trust
+      	servers {
+      		protocols h1 h2
+      	}
+      }
+
+      (tls-acme) {
+      }
+      (tls-internal) {
+      	tls internal
+      }
+
+      {$$OWNBRIDGE_HOSTNAME} {
+      	import tls-{$$CADDY_TLS}
+      	header Strict-Transport-Security "max-age=31536000"
+      	reverse_proxy ownbridge:8080
+      }
+
+networks:
+  ownbridge:
+    ipam:
+      config:
+        # Caddy has the fixed address 10.255.26.2 (the only trusted proxy);
+        # other containers get addresses from ip_range. Should the range
+        # clash with a network on your server, change it here, at caddy's
+        # address and at OWNBRIDGE_TRUSTED_PROXIES.
+        - subnet: 10.255.26.0/28
+          ip_range: 10.255.26.8/29
+
+volumes:
+  ownbridge-data:
+  caddy-data:
+  caddy-config:

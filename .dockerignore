@@ -1,0 +1,17 @@
+.git
+.github
+.okf
+.claude
+.serena
+.dockerignore
+Dockerfile
+docker-compose*.yml
+*.md
+!README.md
+bin
+dist
+data
+go.work*
+web/node_modules
+web/dist
+internal/webui/dist

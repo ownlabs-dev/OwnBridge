@@ -1,0 +1,145 @@
+name: ci
+
+# The jobs go, web and okf are meant to be required status checks in the
+# branch rules; renaming them means updating the rules as well. They always
+# run and report, so a pull request is never left waiting for a check that
+# never comes: on a pull request, steps that the change cannot affect are
+# skipped inside the job (see scripts/ci-changes.sh). Pushes to main run
+# everything. Never put "paths:" on this workflow.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run for the commit before; every
+# commit on main keeps its run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.changes.outputs.go }}
+      web: ${{ steps.changes.outputs.web }}
+    steps:
+      # A pull request checks out the merge commit: its first parent is the
+      # base branch, so two commits are enough for the diff.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only HEAD^1 HEAD > changed.txt
+          else
+            echo all > changed.txt
+          fi
+          scripts/ci-changes.sh < changed.txt | tee -a "$GITHUB_OUTPUT"
+
+  # The conditions below read "!= 'false'": should the changes job fail,
+  # its outputs are empty and everything runs.
+  go:
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUN: ${{ needs.changes.outputs.go != 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the CI, release and wiki scripts
+        run: scripts/ci-changes_test.sh && scripts/commit-type_test.sh && scripts/next-version_test.sh && scripts/wiki_test.sh
+      - if: env.RUN == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - if: env.RUN == 'true'
+        run: test -z "$(gofmt -l .)"
+      - name: go.mod and go.sum tidy
+        if: env.RUN == 'true'
+        run: go mod tidy -diff
+      - if: env.RUN == 'true'
+        run: go vet ./...
+      - if: env.RUN == 'true'
+        run: go test -race ./...
+      # Known vulnerabilities in code OwnBridge actually calls, from Go's
+      # vulnerability database. A new entry can fail a pull request that
+      # did not cause it; update the dependency (or Go) in its own PR.
+      - name: Vulnerabilities
+        if: env.RUN == 'true'
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  web:
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUN: ${{ needs.changes.outputs.web != 'false' }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - if: env.RUN != 'true'
+        working-directory: .
+        run: echo "No change to the web interface; nothing to check."
+      - if: env.RUN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.RUN == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The major version the image builds the web interface with
+          # (NODE_IMAGE in the Dockerfile); raise both together.
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        if: env.RUN == 'true'
+        run: npm ci
+      - name: Lint
+        if: env.RUN == 'true'
+        run: npm run lint
+      - name: Test
+        if: env.RUN == 'true'
+        run: npm test -- --run
+      - name: Texts up to date
+        if: env.RUN == 'true'
+        run: npm run i18n:check
+      - name: Build
+        if: env.RUN == 'true'
+        run: npm run build
+      - if: env.RUN == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build with the web interface
+        if: env.RUN == 'true'
+        working-directory: .
+        run: go build -tags webui -o /dev/null ./cmd/ownbridge
+
+  # Always: a few seconds, and renaming code can break the bundle's links.
+  okf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Check the knowledge bundle
+        run: uv run .claude/skills/okf-validate/scripts/okf_validate.py .okf --strict

@@ -1,0 +1,53 @@
+---
+type: Subsystem
+title: MCP endpoints
+description: internal/mcpd serves one MCP endpoint per space plus /mcp, authenticates, applies limits, offers only allowed tools and fences content.
+tags: [mcp, tools, limits, ownmail-compatibility]
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-09T18:00:00Z }
+sources:
+  - id: architecture
+    resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/Architecture.md
+    title: docs/Architecture.md, MCP endpoints and spaces, Limits
+  - id: docs-mcp
+    resource: https://github.com/ownlabs-dev/ownbridge/blob/main/docs/MCP.md
+    title: docs/MCP.md
+  - id: ownmail-tools
+    resource: https://github.com/ownlabs-dev/ownmail/blob/main/internal/mail/mcpd/tools.go
+    title: OwnMail internal/mail/mcpd/tools.go and send.go (the mailbox MCP)
+---
+
+# Endpoints
+
+Streamable HTTP with the official go-sdk, stateless, JSON answers, no
+batches: `/mcp/{slug}` and `/mcp/a/{slug}` per space, `/mcp` for access
+keys in their own space. A missing or wrong credential gets `401` with the
+space's protected-resource metadata. Server instructions name the space
+and its accounts.[^architecture]
+
+# Tools
+
+* **Mail tools** keep OwnMail's mailbox MCP names, JSON field names and
+  meanings; additions are optional fields only (`pending`,
+  `confirm_hint` in `sentOut`). `get_out_of_office`/`set_out_of_office`
+  are not offered (would need ManageSieve).[^ownmail-tools]
+* **Calendar and contact tools** are defined in `docs/Architecture.md`.
+* Only tools allowed in at least one account of the space are listed;
+  every call is checked again in control for its account.[^docs-mcp]
+
+# Limits
+
+1000 ids per call; 50 results per page; a search reads at most 256 MB and
+runs at most 10 s, then answers `next_cursor`; 200 KB text; 10 MB
+attachment; 32 MB request body; 600 requests per access and 1200 per
+account in 5 minutes; 4 concurrent tool calls per account (`429` with
+`Retry-After`).
+
+# Output
+
+Answers with text written by others are fenced as data
+([Untrusted content](/concepts/untrusted-content.md)); errors are fixed
+sentences.
+
+[^architecture]: docs/Architecture.md, MCP endpoints and spaces, Limits
+[^docs-mcp]: docs/MCP.md
+[^ownmail-tools]: OwnMail internal/mail/mcpd/tools.go and send.go (the mailbox MCP)

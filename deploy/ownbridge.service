@@ -1,0 +1,67 @@
+# OwnBridge as a service on a plain server (without containers).
+# See docs/Docker.md#without-docker for the steps and the reverse proxy.
+#
+#   useradd --system --home-dir /var/lib/ownbridge --shell /usr/sbin/nologin ownbridge
+#   install -m 0755 ownbridge /usr/local/bin/ownbridge
+#   install -m 0644 deploy/ownbridge.service /etc/systemd/system/ownbridge.service
+#   install -d -m 0750 /etc/ownbridge
+#   printf 'OWNBRIDGE_PUBLIC_URL=https://bridge.example.com\n' > /etc/ownbridge/ownbridge.env
+#   systemctl daemon-reload && systemctl enable --now ownbridge
+#   journalctl -u ownbridge | grep setup_code
+#
+# Lost password:
+#   sudo -u ownbridge /usr/local/bin/ownbridge admin reset-password -data /var/lib/ownbridge you@example.com
+#
+# Settings go into /etc/ownbridge/ownbridge.env as OWNBRIDGE_<FLAG> (see
+# docs/Reference.md). Data lives in /var/lib/ownbridge. OwnBridge listens on
+# 127.0.0.1:8080 for a reverse proxy (e.g. Caddy) that serves HTTPS.
+
+[Unit]
+Description=OwnBridge
+Documentation=https://github.com/ownlabs-dev/ownbridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ownbridge
+Group=ownbridge
+StateDirectory=ownbridge
+StateDirectoryMode=0700
+Environment=OWNBRIDGE_DATA=/var/lib/ownbridge
+Environment=OWNBRIDGE_LISTEN=127.0.0.1:8080
+Environment=OWNBRIDGE_TRUSTED_PROXIES=127.0.0.1/32,::1/128
+EnvironmentFile=-/etc/ownbridge/ownbridge.env
+ExecStart=/usr/local/bin/ownbridge serve
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
