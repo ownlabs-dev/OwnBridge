@@ -132,8 +132,10 @@ The full index is [docs/README.md](docs/README.md).
 
 ## Status
 
-OwnBridge is new and has no release yet. Expect changes until 1.0. Release
-versions are computed from Conventional Commits.
+OwnBridge is new; the first release is
+[v0.1.0](https://github.com/ownlabs-dev/OwnBridge/releases/tag/v0.1.0).
+Expect changes until 1.0. Release versions are computed from Conventional
+Commits ([docs/Releases.md](docs/Releases.md)).
 
 ## Contributing
 
